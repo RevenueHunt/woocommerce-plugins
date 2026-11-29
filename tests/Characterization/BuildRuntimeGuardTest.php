@@ -6,7 +6,7 @@ use PHPUnit\Framework\TestCase;
 
 final class BuildRuntimeGuardTest extends TestCase
 {
-    private function assertBuildRejected(string $entry, ?string $manifest, string $message): void
+    private function assertBuildResult(string $entry, ?string $manifest, ?string $message, array $chunks = []): void
     {
         // Run the real build entry in a disposable source tree, never mutate src/.
         $root = sys_get_temp_dir() . '/prq-build-guard-' . bin2hex(random_bytes(8));
@@ -15,30 +15,82 @@ final class BuildRuntimeGuardTest extends TestCase
         copy(dirname(__DIR__, 2) . '/tools/build.php', $root . '/tools/build.php');
         file_put_contents($root . '/src/assets/v2/quiz-renderer.js', $entry);
         if ($manifest !== null) file_put_contents($root . '/src/assets/v2/runtime.json', $manifest);
+        foreach ($chunks as $name => $contents) file_put_contents($root . '/src/assets/v2/' . $name, $contents);
+        if ($message === null) {
+            mkdir($root . '/targets/ecommerce', 0777, true);
+            mkdir($root . '/shared/languages', 0777, true);
+            file_put_contents($root . '/targets/ecommerce/target.json', json_encode(['slug' => 'test-plugin', 'classPrefix' => 'Test_Plugin', 'pluginName' => 'Test Plugin', 'display' => 'Test', 'channel' => 'test', 'readmes' => []]));
+            file_put_contents($root . '/targets/ecommerce/changelog.txt', 'test');
+            file_put_contents($root . '/shared/LICENSE.txt', 'test');
+        }
         try {
-            exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($root . '/tools/build.php') . ' all 2>&1', $output, $status);
-            $this->assertSame(1, $status);
-            $this->assertStringContainsString($message, implode("\n", $output));
-            $this->assertDirectoryDoesNotExist($root . '/build');
+            exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($root . '/tools/build.php') . ' ecommerce 2>&1', $output, $status);
+            $this->assertSame($message === null ? 0 : 1, $status, implode("\n", $output));
+            if ($message === null) {
+                $this->assertSame($entry, file_get_contents($root . '/build/test-plugin/assets/v2/quiz-renderer.js'));
+            } else {
+                $this->assertStringContainsString($message, implode("\n", $output));
+                $this->assertDirectoryDoesNotExist($root . '/build');
+            }
         } finally {
-            unlink($root . '/tools/build.php');
-            unlink($root . '/src/assets/v2/quiz-renderer.js');
-            if ($manifest !== null) unlink($root . '/src/assets/v2/runtime.json');
-            rmdir($root . '/src/assets/v2');
-            rmdir($root . '/src/assets');
-            rmdir($root . '/src');
-            rmdir($root . '/tools');
+            $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
+            foreach ($files as $file) {
+                $file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
+            }
             rmdir($root);
         }
     }
 
     public function test_build_rejects_the_committed_placeholder_before_producing_artifacts(): void
     {
-        $this->assertBuildRejected('/** PRQ_V2_RUNTIME_PLACEHOLDER */', '{"runtime":1}', 'still a placeholder');
+        $this->assertBuildResult('/** PRQ_V2_RUNTIME_PLACEHOLDER */', '{"runtime":1}', 'still a placeholder');
     }
 
     public function test_build_rejects_a_missing_runtime_manifest_before_producing_artifacts(): void
     {
-        $this->assertBuildRejected('export {};', null, 'runtime.json is missing');
+        $this->assertBuildResult('export {};', null, 'runtime.json is missing');
+    }
+
+    #[\PHPUnit\Framework\Attributes\TestWith(['{"runtime":1}'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['{"frontend":"main"}'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['{"frontend":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['{"frontend":"gggggggggggggggggggggggggggggggggggggggg"}'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['{"frontend":123}'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['{invalid'])]
+    public function test_build_requires_a_full_frontend_commit_sha(string $manifest): void
+    {
+        $this->assertBuildResult('export {};', $manifest, 'frontend must be a 40-character hexadecimal commit SHA');
+    }
+
+    #[\PHPUnit\Framework\Attributes\TestWith(['fetch("http://localhost:3000/api")'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['fetch("http://127.0.0.1/api")'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['process.env.NODE_ENV === "development"'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['process.env["NODE_ENV"]!=="development"'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['const isDevelopment = true;'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['const isDevelopment=true;'])]
+    public function test_build_rejects_development_code_in_any_runtime_chunk(string $entry): void
+    {
+        $this->assertBuildResult('export {};', json_encode(['frontend' => str_repeat('a', 40)]), 'development marker', ['chunk.js' => $entry]);
+    }
+
+    public function test_build_accepts_a_production_runtime_with_a_full_frontend_sha(): void
+    {
+        $this->assertBuildResult('const isDevelopment = false; export {};', json_encode(['frontend' => str_repeat('A1', 20)]), null);
+    }
+
+    public function test_release_headers_match_the_source_version_and_tested_wordpress(): void
+    {
+        $root = dirname(__DIR__, 2);
+        $source = file_get_contents($root . '/src/product-recommendation-quiz-for-ecommerce.php');
+        preg_match('/Version:\s+(\S+)/', $source, $version);
+        preg_match('/Tested up to:\s+(\S+)/', $source, $tested);
+        $this->assertSame(PRQ_PLUGIN_VERSION, $version[1]);
+        foreach (['woocommerce/readme.txt', 'ecommerce/README.txt'] as $name) {
+            $readme = file_get_contents($root . '/targets/' . $name);
+            preg_match('/Stable tag:\s+(\S+)/', $readme, $stable);
+            preg_match('/Tested up to:\s+(\S+)/', $readme, $wp);
+            $this->assertSame($version[1], $stable[1]);
+            $this->assertSame($tested[1], $wp[1]);
+        }
     }
 }

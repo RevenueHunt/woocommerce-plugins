@@ -16,7 +16,7 @@ final class V2AdminNavTest extends TestCase
         parent::setUp();
         $this->newRequest();
         $this->getBefore = $_GET;
-        $_GET = [];
+        $_GET = ['page' => 'prqfw'];
         if (!defined('DAY_IN_SECONDS')) define('DAY_IN_SECONDS', 86400);
         Functions\when('get_option')->justReturn(['mode' => 'v2', 'admin_url' => 'https://admin.example.com/v2']);
         Functions\when('get_locale')->justReturn('en_US');
@@ -49,7 +49,7 @@ final class V2AdminNavTest extends TestCase
         Functions\when('get_transient')->alias(function () use (&$cached) { return $cached; });
         Functions\expect('set_transient')->once()->with(\Mockery::type('string'), $this->items(), DAY_IN_SECONDS)
             ->andReturnUsing(function ($key, $items) use (&$cached) { $cached = $items; return true; });
-        Functions\expect('wp_remote_get')->once()->with('https://admin.example.com/v2/api/admin-nav?platform=woocommerce&locale=en_US', \Mockery::on(fn($args) => $args['timeout'] <= 3))
+        Functions\expect('wp_safe_remote_get')->once()->with('https://admin.example.com/v2/api/admin-nav?platform=woocommerce&locale=en_US', \Mockery::on(fn($args) => $args['timeout'] <= 3))
             ->andReturn(['response' => ['code' => 200], 'body' => json_encode(['items' => $this->items()])]);
         Functions\expect('add_menu_page')->once();
         $submenus = [];
@@ -74,7 +74,7 @@ final class V2AdminNavTest extends TestCase
             ->andReturnUsing(function () use (&$cached) { return $cached; });
         Functions\expect('set_transient')->once()->with($key, [], 5 * MINUTE_IN_SECONDS)
             ->andReturnUsing(function ($key, $items) use (&$cached) { $cached = $items; return true; });
-        Functions\expect('wp_remote_get')->once()->andReturn(new \WP_Error('timeout', 'Request timed out'));
+        Functions\expect('wp_safe_remote_get')->once()->andReturn(new \WP_Error('timeout', 'Request timed out'));
         $this->assertSame([], Nav::items());
         $this->assertSame([], Nav::items());
         $this->assertSame([], Nav::items());
@@ -87,11 +87,28 @@ final class V2AdminNavTest extends TestCase
     public function test_fetch_failure_or_invalid_list_keeps_only_the_main_item($response): void
     {
         Functions\when('get_transient')->justReturn(false);
-        Functions\expect('wp_remote_get')->once()->andReturn($response);
+        Functions\expect('wp_safe_remote_get')->once()->andReturn($response);
         Functions\expect('add_menu_page')->once();
         Functions\expect('add_submenu_page')->never();
         Functions\expect('set_transient')->once()->with(\Mockery::type('string'), [], 5 * MINUTE_IN_SECONDS);
         (new Menu('prq', 'test'))->my_plugin_menu();
+    }
+
+    #[\PHPUnit\Framework\Attributes\TestWith([false, 'other-plugin'], 'cold plugin screen')]
+    #[\PHPUnit\Framework\Attributes\TestWith([false, null], 'cold dashboard')]
+    #[\PHPUnit\Framework\Attributes\TestWith([false, ['prqfw']], 'invalid page')]
+    #[\PHPUnit\Framework\Attributes\TestWith([true, 'other-plugin'], 'warm cache')]
+    public function test_unrelated_admin_screen_never_fetches_navigation(bool $warm, $page): void
+    {
+        $_GET = $page === null ? [] : ['page' => $page];
+        Functions\when('get_transient')->justReturn($warm ? $this->items() : false);
+        Functions\expect('wp_safe_remote_get')->never();
+        Functions\expect('wp_remote_get')->never();
+        Functions\expect('set_transient')->never();
+        Functions\expect('add_menu_page')->once();
+        Functions\expect('add_submenu_page')->times($warm ? 3 : 0);
+        (new Menu('prq', 'test'))->my_plugin_menu();
+        $this->assertSame($warm ? $this->items() : [], Nav::items());
     }
 
     public static function unavailableLists(): array
@@ -107,7 +124,7 @@ final class V2AdminNavTest extends TestCase
     public function test_v1_keeps_its_original_main_and_display_menu_without_fetching(): void
     {
         Functions\when('get_option')->justReturn(false);
-        Functions\expect('wp_remote_get')->never();
+        Functions\expect('wp_safe_remote_get')->never();
         Functions\expect('add_menu_page')->once();
         Functions\expect('add_submenu_page')->once()->with('prqfw', 'Display', 'Display', 'manage_options', 'prqfw-display', \Mockery::type('array'));
         (new Menu('prq', 'test'))->my_plugin_menu();
@@ -125,7 +142,10 @@ final class V2AdminNavTest extends TestCase
         Functions\when('wp_generate_uuid4')->justReturn('test-jti');
         Functions\when('wp_get_current_user')->justReturn((object) ['ID' => 1, 'user_email' => 'admin@example.test', 'display_name' => 'Admin']);
         $url = (new \Product_Recommendation_Quiz_For_Ecommerce_Admin_Oauth_Url_Builder())->prquiz_get_oauth_url();
-        parse_str(parse_url($url, PHP_URL_QUERY), $query);
+        parse_str(parse_url($url, PHP_URL_QUERY) ?? '', $query);
+        $this->assertArrayNotHasKey('token', $query);
+        parse_str(parse_url($url, PHP_URL_FRAGMENT), $fragment);
+        $this->assertNotEmpty($fragment['token']);
         $this->assertSame($expected, $query['to'] ?? null);
     }
 

@@ -91,7 +91,16 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2 {
 				return new WP_Error( 'prq_connection_update_failed', 'Could not update the V2 connection.', array( 'status' => 500 ) );
 			}
 		} elseif ( ! add_option( self::OPTION, $connection, '', false ) ) {
-			return true;
+			// A concurrent connect may have won the insert; distinguish it from a failed write.
+			$current = self::connection( true );
+			$saved   = $current;
+			unset( $saved['webhook_ids'] );
+			if ( $saved !== $connection ) {
+				return new WP_Error( 'prq_connection_update_failed', 'Could not save the V2 connection.', array( 'status' => 500 ) );
+			}
+			if ( ! empty( $current['webhook_ids'] ) ) {
+				return true;
+			}
 		}
 		if ( $hashid && ! $current && false === get_option( self::V1_STOREFRONT ) &&
 			! get_option( Product_Recommendation_Quiz_For_Ecommerce_V2_Storefront::QUIZZES ) &&

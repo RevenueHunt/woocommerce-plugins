@@ -51,8 +51,8 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Catalog {
 	/**
 	 * Create one export at a time. A random name is not the access control.
 	 *
-	 * The PHP exit guard prevents direct HTTP reads even without Apache deny rules;
-	 * only the authenticated REST download skips it. The response itself is JSONL.
+	 * Apache deny rules protect hosts that disable PHP execution in uploads, while
+	 * the PHP exit guard also prevents execution-based reads. REST returns JSONL.
 	 *
 	 * @param array $picked Selected custom fields.
 	 * @return bool Whether a new export was queued.
@@ -62,8 +62,15 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Catalog {
 		if ( ! add_option( 'prq_v2_catalog_active', $id, '', false ) ) {
 			return false;
 		}
-		$uploads = wp_upload_dir();
-		$path    = $uploads['basedir'] . '/prq-catalog-' . $id . '.php';
+		$uploads   = wp_upload_dir();
+		$directory = $uploads['basedir'] . '/prq-catalog';
+		if ( ! empty( $uploads['error'] ) || ! wp_mkdir_p( $directory ) ||
+			false === file_put_contents( $directory . '/.htaccess', "<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n" ) ||
+			false === file_put_contents( $directory . '/index.php', "<?php // Silence is golden.\n" ) ) {
+			delete_option( 'prq_v2_catalog_active' );
+			return false;
+		}
+		$path    = $directory . '/prq-catalog-' . $id . '.php';
 		$state   = array(
 			'path'     => $path,
 			'page'     => 1,
@@ -332,9 +339,16 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Catalog {
 	public function cleanup_all() {
 		global $wpdb;
 		$uploads = wp_upload_dir();
-		$pattern = $uploads['basedir'] . '/prq-catalog-' . str_repeat( '[a-f0-9]', 48 ) . '.php';
-		foreach ( glob( $pattern ) as $path ) {
-			wp_delete_file( $path );
+		// Include exports created before the protected subdirectory was introduced.
+		foreach ( array( $uploads['basedir'], $uploads['basedir'] . '/prq-catalog' ) as $directory ) {
+			$pattern = $directory . '/prq-catalog-' . str_repeat( '[a-f0-9]', 48 ) . '.php';
+			$files   = glob( $pattern );
+			if ( false === $files ) {
+				continue;
+			}
+			foreach ( $files as $path ) {
+				wp_delete_file( $path );
+			}
 		}
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Uncached option-name discovery; delete_option below handles each option's cache.
 		$keys = $wpdb->get_col(

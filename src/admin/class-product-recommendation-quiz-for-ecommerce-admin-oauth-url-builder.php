@@ -64,9 +64,12 @@ class Product_Recommendation_Quiz_For_Ecommerce_Admin_Oauth_Url_Builder {
 		if ( $connection ) {
 			// The admin who opens RevenueHunt becomes a contact of the account, as in V1 below.
 			( new Product_Recommendation_Quiz_For_Ecommerce_Admin_Operator_Capture() )->maybe_capture();
-			$url  = $connection['admin_url'] . '/auth/woocommerce?token=' . rawurlencode( Product_Recommendation_Quiz_For_Ecommerce_V2::admin_token( $connection, wp_get_current_user() ) );
+			$url  = $connection['admin_url'] . '/auth/woocommerce';
 			$path = Product_Recommendation_Quiz_For_Ecommerce_V2_Admin_Nav::selected_path();
-			return '' === $path ? $url : $url . '&to=' . rawurlencode( $path );
+			if ( '' !== $path ) {
+				$url .= '?to=' . rawurlencode( $path );
+			}
+			return $url . '#token=' . rawurlencode( Product_Recommendation_Quiz_For_Ecommerce_V2::admin_token( $connection, wp_get_current_user() ) );
 		}
 		if ( Product_Recommendation_Quiz_For_Ecommerce::is_development_environment() ) {
 			$oauth_url = 'http://localhost:9528/public/woocommerce/oauth';

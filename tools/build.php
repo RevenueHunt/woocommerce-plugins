@@ -158,6 +158,18 @@ if (!is_file($runtime . '/quiz-renderer.js') || strpos(file_get_contents($runtim
     fwrite(STDERR, "Build refused: the V2 runtime is missing or still a placeholder. Run tools/sync-v2-runtime.sh <frontend_v2 path> first.\n");
     exit(1);
 }
+$manifest = json_decode(file_get_contents($runtime . '/runtime.json'), true);
+if (!is_array($manifest) || !isset($manifest['frontend']) || !is_string($manifest['frontend']) || !preg_match('/\A[0-9a-fA-F]{40}\z/', $manifest['frontend'])) {
+    fwrite(STDERR, "Build refused: runtime.json frontend must be a 40-character hexadecimal commit SHA. Sync the built WooCommerce runtime first.\n");
+    exit(1);
+}
+foreach (glob($runtime . '/*.js') as $file) {
+    $contents = file_get_contents($file);
+    if (false === $contents || preg_match('~http://localhost|127\.0\.0\.1|NODE_ENV[^\r\n]*development|\bisDevelopment\s*=\s*true\b~i', $contents)) {
+        fwrite(STDERR, 'Build refused: V2 runtime development marker or unreadable JavaScript in ' . basename($file) . ". Sync a production runtime first.\n");
+        exit(1);
+    }
+}
 
 $only = $argv[1] ?? 'all';
 $keys = $only === 'all' ? ['ecommerce', 'woocommerce'] : [$only];

@@ -11,6 +11,9 @@ if ( ! defined( 'WPINC' ) ) {
 
 /** V2 order integration; all hooks are registered only in V2 mode. */
 class Product_Recommendation_Quiz_For_Ecommerce_V2_Orders {
+	/** Bound each lookup to the customer's 500 most recent orders. */
+	const MAX_LOOKUP_PAGES = 10;
+
 	/**
 	 * Preserve the two supported Store API extension fields in the WC cart session.
 	 *
@@ -191,7 +194,7 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Orders {
 			}
 			++$page;
 			$has_more = 50 === count( $orders );
-		} while ( $has_more );
+		} while ( $has_more && $page <= self::MAX_LOOKUP_PAGES );
 		return new WP_Error( 'prq_order_not_found', 'Order not found.', array( 'status' => 404 ) );
 	}
 }

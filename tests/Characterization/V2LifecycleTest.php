@@ -84,6 +84,33 @@ final class V2LifecycleTest extends TestCase
         return $path;
     }
 
+    public function test_cleanup_removes_legacy_and_protected_exports_but_preserves_guards(): void
+    {
+        $legacy = $this->export();
+        $directory = $this->uploads . '/prq-catalog';
+        mkdir($directory);
+        $protected = $directory . '/prq-catalog-' . str_repeat('b', 48) . '.php';
+        file_put_contents($protected, '<?php exit; __halt_compiler(); ?>');
+        file_put_contents($directory . '/.htaccess', 'Deny from all');
+        file_put_contents($directory . '/index.php', '<?php // Silence is golden.');
+        file_put_contents($directory . '/unrelated.php', 'unrelated');
+        try {
+            (new \Product_Recommendation_Quiz_For_Ecommerce_V2_Catalog())->cleanup_all();
+            $this->assertFileDoesNotExist($legacy);
+            $this->assertFileDoesNotExist($protected);
+            $this->assertFileExists($directory . '/.htaccess');
+            $this->assertFileExists($directory . '/index.php');
+            $this->assertFileExists($directory . '/unrelated.php');
+            $this->assertArrayNotHasKey('prq_v2_catalog_active', $this->options);
+            $this->assertArrayNotHasKey('prq_v2_export_' . str_repeat('a', 48), $this->options);
+            $this->assertArrayNotHasKey('prq_v2_download_' . str_repeat('a', 48), $this->options);
+        } finally {
+            foreach (glob($directory . '/*') as $path) unlink($path);
+            unlink($directory . '/.htaccess');
+            rmdir($directory);
+        }
+    }
+
     public function test_deactivate_unschedules_and_pauses_without_losing_connection(): void
     {
         $connection = $this->options[V2::OPTION];

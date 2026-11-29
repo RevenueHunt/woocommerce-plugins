@@ -96,8 +96,9 @@ final class V2ModeTest extends TestCase
         $before = time();
         Functions\when('get_option')->alias(fn($name) => $name === 'prq_v2_connection' ? $connection : null); // No V1 shop: no operator capture.
         $url = (new \Product_Recommendation_Quiz_For_Ecommerce_Admin_Oauth_Url_Builder())->prquiz_get_oauth_url();
-        $this->assertStringStartsWith($connection['admin_url'] . '/auth/woocommerce?token=', $url);
-        parse_str(parse_url($url, PHP_URL_QUERY), $params);
+        $this->assertStringStartsWith($connection['admin_url'] . '/auth/woocommerce#token=', $url);
+        $this->assertNull(parse_url($url, PHP_URL_QUERY));
+        parse_str(parse_url($url, PHP_URL_FRAGMENT), $params);
         [$header, $payload, $signature] = explode('.', $params['token']);
         $decode = fn($part) => json_decode(base64_decode(strtr($part, '-_', '+/')), true);
         $this->assertSame(['alg' => 'HS256', 'typ' => 'JWT'], $decode($header));
@@ -113,6 +114,36 @@ final class V2ModeTest extends TestCase
         $this->assertSame(60, $claims['exp'] - $claims['iat']);
         $this->assertMatchesRegularExpression('/^[a-f0-9-]{36}$/', $claims['jti']);
         $this->assertSame(rtrim(strtr(base64_encode(hash_hmac('sha256', "$header.$payload", $connection['shared_secret'], true)), '+/', '-_'), '='), $signature);
+    }
+
+    #[\PHPUnit\Framework\Attributes\TestWith([false], 'database failure')]
+    #[\PHPUnit\Framework\Attributes\TestWith([true], 'already connected')]
+    public function test_failed_connection_insert_checks_fresh_persisted_connection(bool $connected): void
+    {
+        $reads = 0;
+        $connection = $this->connection();
+        Functions\when('get_option')->alias(function ($key) use (&$reads, $connection, $connected) {
+            if ($key !== V2::OPTION) return false;
+            return ++$reads > 1 && $connected ? $connection + ['webhook_ids' => [41, 42]] : false;
+        });
+        Functions\when('wp_cache_delete')->justReturn(true);
+        Functions\when('get_current_user_id')->justReturn(7);
+        Functions\when('wp_http_validate_url')->returnArg();
+        Functions\when('wp_parse_url')->alias('parse_url');
+        Functions\when('untrailingslashit')->alias(fn($s) => rtrim($s, '/'));
+        Functions\expect('add_option')->once()->with(V2::OPTION, $connection, '', false)->andReturn(false);
+        Functions\expect('update_option')->never();
+        $request = new \WP_REST_Request($connection);
+        $request->set_route('/wc/v3/prq_set_token');
+        $result = V2::connect($request);
+        if ($connected) {
+            $this->assertTrue($result);
+            $this->assertSame(2, $reads);
+        } else {
+            $this->assertInstanceOf(\WP_Error::class, $result);
+            $this->assertSame('prq_connection_update_failed', $result->get_error_code());
+            $this->assertSame(500, $result->get_error_data()['status']);
+        }
     }
 
     public function test_opening_the_v2_admin_captures_the_operator_once_a_day(): void
@@ -137,7 +168,7 @@ final class V2ModeTest extends TestCase
         Functions\when('wp_remote_post')->alias(function ($url, $args) use (&$posts) { $posts[] = [$url, json_decode($args['body'], true)]; return []; });
 
         $builder = new \Product_Recommendation_Quiz_For_Ecommerce_Admin_Oauth_Url_Builder();
-        $this->assertStringStartsWith('https://admin.example.com/auth/woocommerce?token=', $builder->prquiz_get_oauth_url());
+        $this->assertStringStartsWith('https://admin.example.com/auth/woocommerce#token=', $builder->prquiz_get_oauth_url());
         $builder->prquiz_get_oauth_url();
 
         $this->assertCount(1, $posts);
@@ -272,7 +303,8 @@ final class V2ModeTest extends TestCase
     #[\PHPUnit\Framework\Attributes\TestWith(['ab12cd', null, true], 'matching V1 store')]
     #[\PHPUnit\Framework\Attributes\TestWith(['ab12cd', 'prq_v2_quizzes', false], 'switch again with a published quiz')]
     #[\PHPUnit\Framework\Attributes\TestWith(['ab12cd', 'prq_v2_assistants', false], 'switch again with a published assistant')]
-    public function test_connect_stores_credentials_and_rotates_native_order_webhooks_on_retry($hashid, ?string $index, bool $held): void
+    #[\PHPUnit\Framework\Attributes\TestWith([false, null, false, true], 'concurrent insert without webhooks')]
+    public function test_connect_stores_credentials_and_rotates_native_order_webhooks_on_retry($hashid, ?string $index, bool $held, bool $insertRace = false): void
     {
         $stored = false;
         $options = [PRQ_OPTION_SHOP_HASHID => $hashid];
@@ -289,7 +321,11 @@ final class V2ModeTest extends TestCase
         Functions\when('wp_http_validate_url')->returnArg();
         Functions\when('wp_parse_url')->alias('parse_url');
         Functions\when('untrailingslashit')->alias(fn($s) => rtrim($s, '/'));
-        Functions\expect('add_option')->once()->with(V2::OPTION, $connection, '', false)->andReturnUsing($store);
+        Functions\when('wp_cache_delete')->justReturn(true);
+        Functions\expect('add_option')->once()->with(V2::OPTION, $connection, '', false)->andReturnUsing(function ($key, $value) use ($store, $insertRace) {
+            $store($key, $value);
+            return !$insertRace;
+        });
         Functions\expect('add_option')->with('prq_v1_storefront', 1, '', true)->times((int) $held)->andReturnUsing(function ($key, $value) use (&$options) {
             $options[$key] = $value;
             return true;

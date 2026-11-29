@@ -32,4 +32,43 @@ final class V2OrdersTest extends TestCase
         $result = (new Orders())->lookup(new \WP_REST_Request(['number' => '123', 'email' => 'bad']));
         $this->assertSame('prq_invalid_order', $result->get_error_code());
     }
+    public function test_lookup_stops_after_ten_full_pages(): void
+    {
+        Functions\when('is_email')->justReturn(true);
+        $order = \Mockery::mock('WC_Order');
+        $order->shouldReceive('get_order_number')->andReturn('other');
+        $pages = [];
+        Functions\when('wc_get_orders')->alias(function ($args) use (&$pages, $order) {
+            $pages[] = $args['page'];
+            $this->assertSame(50, $args['limit']);
+            $this->assertSame('customer@example.com', $args['billing_email']);
+            if (count($pages) > 10) return []; // Bound the test even before the fix.
+            return array_fill(0, 50, $order);
+        });
+        $result = (new Orders())->lookup(new \WP_REST_Request(['number' => 'missing', 'email' => 'customer@example.com']));
+        $this->assertSame(range(1, 10), $pages);
+        $this->assertSame('prq_order_not_found', $result->get_error_code());
+        $this->assertSame(404, $result->get_error_data()['status']);
+    }
+
+    #[\PHPUnit\Framework\Attributes\TestWith([1])]
+    #[\PHPUnit\Framework\Attributes\TestWith([10])]
+    public function test_lookup_returns_matching_order_through_the_last_allowed_page(int $matchPage): void
+    {
+        Functions\when('is_email')->justReturn(true);
+        $other = \Mockery::mock('WC_Order');
+        $other->shouldReceive('get_order_number')->andReturn('other');
+        $match = \Mockery::mock('WC_Order');
+        $match->shouldReceive('get_order_number')->andReturn('custom-123');
+        $match->shouldReceive('get_billing_email')->andReturn('CUSTOMER@example.com');
+        $match->shouldReceive('get_items')->andReturn([]);
+        $match->shouldReceive('get_meta')->with('_wc_shipment_tracking_items')->andReturn([]);
+        $match->shouldReceive('get_status')->andReturn('completed');
+        $match->shouldReceive('get_currency')->andReturn('USD');
+        Functions\expect('wc_get_orders')->times($matchPage)->andReturnUsing(fn($args) => $args['page'] === $matchPage ? [$match] : array_fill(0, 50, $other));
+        $result = (new Orders())->lookup(new \WP_REST_Request(['number' => 'custom-123', 'email' => 'customer@example.com']));
+        $this->assertSame(200, $result->get_status());
+        $this->assertSame(['number' => 'custom-123', 'status' => 'completed', 'currency' => 'USD', 'items' => [], 'tracking' => []], $result->get_data());
+    }
+
 }

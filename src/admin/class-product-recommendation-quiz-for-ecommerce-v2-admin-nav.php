@@ -20,7 +20,7 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Admin_Nav {
 	private static $request_items = array();
 
 	/**
-	 * Memoize the menu per request; cache success a day and failure five minutes.
+	 * Memoize the menu per request; refresh only on the plugin's own admin page.
 	 *
 	 * @return array<array{path: string, label: string}> Validated menu items.
 	 */
@@ -36,6 +36,12 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Admin_Nav {
 		}
 		$cached = get_transient( $key );
 		if ( ! is_array( $cached ) ) {
+			// Unrelated admin screens must never wait for the remote menu.
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only page selection, not an action.
+			if ( ! isset( $_GET['page'] ) || 'prqfw' !== $_GET['page'] ) {
+				self::$request_items[ $key ] = array();
+				return array();
+			}
 			$fetched = self::fetch_items( $connection['admin_url'], $locale );
 			$cached  = $fetched ?? array();
 			set_transient( $key, $cached, null === $fetched ? 5 * MINUTE_IN_SECONDS : DAY_IN_SECONDS );
@@ -61,7 +67,7 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Admin_Nav {
 			'&',
 			PHP_QUERY_RFC3986
 		);
-		$response = wp_remote_get(
+		$response = wp_safe_remote_get(
 			rtrim( $admin_url, '/' ) . '/api/admin-nav?' . $query,
 			array(
 				'timeout'             => 2,

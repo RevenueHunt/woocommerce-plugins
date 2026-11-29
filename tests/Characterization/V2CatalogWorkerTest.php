@@ -55,6 +55,7 @@ final class V2CatalogWorkerTest extends TestCase
         $GLOBALS['__prq_action_callbacks'] = [];
         $GLOBALS['__prq_filters'] = [];
         $this->hooks =& $GLOBALS['__prq_action_callbacks'];
+        Functions\when('wp_mkdir_p')->alias(fn($path) => is_dir($path) || mkdir($path, 0777, true));
         Functions\when('wp_upload_dir')->justReturn(['basedir' => $this->uploads]);
         Functions\when('as_schedule_single_action')->justReturn(1);
         Functions\when('as_enqueue_async_action')->alias(function ($hook, $args, $group) {
@@ -66,6 +67,11 @@ final class V2CatalogWorkerTest extends TestCase
 
     protected function tearDown(): void
     {
+        if (is_dir($this->uploads . '/prq-catalog')) {
+            foreach (['.htaccess', 'index.php'] as $name) unlink($this->uploads . '/prq-catalog/' . $name);
+            foreach (glob($this->uploads . '/prq-catalog/*') as $path) unlink($path);
+            rmdir($this->uploads . '/prq-catalog');
+        }
         foreach (glob($this->uploads . '/*') as $path) unlink($path);
         rmdir($this->uploads);
         unset($GLOBALS['__prq_action_callbacks']);
@@ -94,6 +100,11 @@ final class V2CatalogWorkerTest extends TestCase
         $this->assertTrue((new Catalog())->start([]));
         $id = $this->options['prq_v2_catalog_active'];
         $path = $this->options['prq_v2_export_' . $id]['path'];
+        $this->assertSame($this->uploads . '/prq-catalog/prq-catalog-' . $id . '.php', $path);
+        $rules = file_get_contents(dirname($path) . '/.htaccess');
+        $this->assertStringContainsString('Deny from all', $rules);
+        $this->assertStringContainsString('Require all denied', $rules);
+        $this->assertSame('<?php // Silence is golden.', trim(file_get_contents(dirname($path) . '/index.php')));
         Functions\when('get_woocommerce_currency')->justReturn('USD');
         Functions\when('get_locale')->justReturn('en_US');
         Functions\when('get_terms')->justReturn([]);
@@ -129,7 +140,16 @@ final class V2CatalogWorkerTest extends TestCase
 
         $this->runQueuedBatch();
 
-        $this->assertSame([], glob($this->uploads . '/*'));
+        $this->assertSame([], glob($this->uploads . '/prq-catalog/prq-catalog-*.php'));
         $this->assertSame($options, $this->options);
+    }
+
+    public function test_export_is_not_queued_when_protected_directory_cannot_be_created(): void
+    {
+        Functions\when('wp_mkdir_p')->justReturn(false);
+        Functions\expect('as_enqueue_async_action')->never();
+        $this->assertFalse((new Catalog())->start([]));
+        $this->assertArrayNotHasKey('prq_v2_catalog_active', $this->options);
+        $this->assertSame([], $this->queued);
     }
 }

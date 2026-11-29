@@ -52,4 +52,30 @@ final class AdminPageTest extends TestCase
 
         $this->assertStringContainsString('requires the WooCommerce plugin', $html);
     }
+    #[\PHPUnit\Framework\Attributes\TestWith([true])]
+    #[\PHPUnit\Framework\Attributes\TestWith([false])]
+    public function test_iframe_referrer_policy_is_v2_only(bool $v2): void
+    {
+        Functions\when('get_option')->justReturn($v2 ? ['mode' => 'v2'] : false);
+        Functions\when('wp_enqueue_script')->justReturn(true);
+        Functions\when('plugin_dir_url')->justReturn('https://shop.example/plugin/');
+        Functions\when('esc_url')->returnArg();
+        Functions\when('esc_html__')->returnArg();
+        Functions\when('wp_kses')->returnArg();
+        Functions\when('esc_attr_e')->alias(fn($s) => print $s);
+        Functions\when('esc_html_e')->alias(fn($s) => print $s);
+        $builder = \Mockery::mock('Product_Recommendation_Quiz_For_Ecommerce_Admin_Oauth_Url_Builder');
+        $builder->shouldReceive('prquiz_get_oauth_url')->once()->andReturn('https://admin.example/auth/woocommerce#token=test');
+        ob_start();
+        (new Product_Recommendation_Quiz_For_Ecommerce_Admin_Page(null, $builder))->prquiz_authenticated_visit();
+        $html = ob_get_clean();
+        if ($v2) {
+            $this->assertStringContainsString('referrerpolicy="no-referrer"', $html);
+            $this->assertStringContainsString('allow="microphone"', $html);
+        } else {
+            $this->assertStringNotContainsString('referrerpolicy=', $html);
+            $this->assertStringNotContainsString('allow="microphone"', $html);
+        }
+    }
+
 }
