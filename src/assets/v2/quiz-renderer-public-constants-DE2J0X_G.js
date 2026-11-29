@@ -1,0 +1,1 @@
+var r=(e,o)=>`${e}/${o}`,s={compiledQuiz:"quiz.compiled.v2",recommendations:"recommendations.v1"},i=["checkbox","select-multiple"];function t(e){return i.some(o=>o===e.toLowerCase())}export{t as n,r,s as t};
