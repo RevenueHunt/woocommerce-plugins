@@ -165,7 +165,7 @@ if (!is_array($manifest) || !isset($manifest['frontend']) || !is_string($manifes
 }
 foreach (glob($runtime . '/*.js') as $file) {
     $contents = file_get_contents($file);
-    if (false === $contents || preg_match('~https?://(?:localhost|127\.0\.0\.1)|NODE_ENV[^\r\n]*development|\bisDevelopment\s*=\s*true\b~i', $contents)) {
+    if (false === $contents || preg_match('~https?://(?:localhost|127\.0\.0\.1|[a-z0-9.-]+\.ts\.net\b)|NODE_ENV[^\r\n]*development|\bisDevelopment\s*=\s*true\b~i', $contents)) {
         fwrite(STDERR, 'Build refused: V2 runtime development marker or unreadable JavaScript in ' . basename($file) . ". Sync a production runtime first.\n");
         exit(1);
     }

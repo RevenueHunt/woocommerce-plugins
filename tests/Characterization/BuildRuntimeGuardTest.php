@@ -64,6 +64,7 @@ final class BuildRuntimeGuardTest extends TestCase
 
     #[\PHPUnit\Framework\Attributes\TestWith(['fetch("http://localhost:3000/api")'])]
     #[\PHPUnit\Framework\Attributes\TestWith(['fetch("http://127.0.0.1/api")'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['fetch("https://mbp.taila481b3.ts.net:3403/api")'])]
     #[\PHPUnit\Framework\Attributes\TestWith(['process.env.NODE_ENV === "development"'])]
     #[\PHPUnit\Framework\Attributes\TestWith(['process.env["NODE_ENV"]!=="development"'])]
     #[\PHPUnit\Framework\Attributes\TestWith(['const isDevelopment = true;'])]
