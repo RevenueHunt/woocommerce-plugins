@@ -32,6 +32,9 @@ jobs:
       - name: i18n lint (no split / fragmented translatable strings)
         run: composer i18n:lint
 
+      - name: WP-CLI fallback (setup-php could not add wp-cli in runs 46315218868)
+        run: command -v wp || curl -fsSL -o .wp-cli.phar https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+
       - name: .pot freshness (committed template matches a fresh make-pot)
         run: composer i18n:pot-check
 
