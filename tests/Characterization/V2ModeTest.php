@@ -96,9 +96,9 @@ final class V2ModeTest extends TestCase
         $before = time();
         Functions\when('get_option')->alias(fn($name) => $name === 'prq_v2_connection' ? $connection : null); // No V1 shop: no operator capture.
         $url = (new \Product_Recommendation_Quiz_For_Ecommerce_Admin_Oauth_Url_Builder())->prquiz_get_oauth_url();
-        $this->assertStringStartsWith($connection['admin_url'] . '/auth/woocommerce#token=', $url);
-        $this->assertNull(parse_url($url, PHP_URL_QUERY));
-        parse_str(parse_url($url, PHP_URL_FRAGMENT), $params);
+        $this->assertStringStartsWith($connection['admin_url'] . '/auth/woocommerce?token=', $url);
+        $this->assertNull(parse_url($url, PHP_URL_FRAGMENT));
+        parse_str(parse_url($url, PHP_URL_QUERY), $params);
         [$header, $payload, $signature] = explode('.', $params['token']);
         $decode = fn($part) => json_decode(base64_decode(strtr($part, '-_', '+/')), true);
         $this->assertSame(['alg' => 'HS256', 'typ' => 'JWT'], $decode($header));
@@ -168,7 +168,7 @@ final class V2ModeTest extends TestCase
         Functions\when('wp_remote_post')->alias(function ($url, $args) use (&$posts) { $posts[] = [$url, json_decode($args['body'], true)]; return []; });
 
         $builder = new \Product_Recommendation_Quiz_For_Ecommerce_Admin_Oauth_Url_Builder();
-        $this->assertStringStartsWith('https://admin.example.com/auth/woocommerce#token=', $builder->prquiz_get_oauth_url());
+        $this->assertStringStartsWith('https://admin.example.com/auth/woocommerce?token=', $builder->prquiz_get_oauth_url());
         $builder->prquiz_get_oauth_url();
 
         $this->assertCount(1, $posts);

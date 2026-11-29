@@ -65,11 +65,12 @@ final class AdminPageTest extends TestCase
         Functions\when('esc_attr_e')->alias(fn($s) => print $s);
         Functions\when('esc_html_e')->alias(fn($s) => print $s);
         $builder = \Mockery::mock('Product_Recommendation_Quiz_For_Ecommerce_Admin_Oauth_Url_Builder');
-        $builder->shouldReceive('prquiz_get_oauth_url')->once()->andReturn('https://admin.example/auth/woocommerce#token=test');
+        $builder->shouldReceive('prquiz_get_oauth_url')->once()->andReturn($v2 ? 'https://admin.example/auth/woocommerce?token=test' : 'https://admin.example/oauth');
         ob_start();
         (new Product_Recommendation_Quiz_For_Ecommerce_Admin_Page(null, $builder))->prquiz_authenticated_visit();
         $html = ob_get_clean();
         if ($v2) {
+            $this->assertStringContainsString('src="https://admin.example/auth/woocommerce?token=test"', $html);
             $this->assertStringContainsString('referrerpolicy="no-referrer"', $html);
             $this->assertStringContainsString('allow="microphone"', $html);
         } else {

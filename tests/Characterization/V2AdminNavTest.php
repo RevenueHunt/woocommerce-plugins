@@ -143,9 +143,8 @@ final class V2AdminNavTest extends TestCase
         Functions\when('wp_get_current_user')->justReturn((object) ['ID' => 1, 'user_email' => 'admin@example.test', 'display_name' => 'Admin']);
         $url = (new \Product_Recommendation_Quiz_For_Ecommerce_Admin_Oauth_Url_Builder())->prquiz_get_oauth_url();
         parse_str(parse_url($url, PHP_URL_QUERY) ?? '', $query);
-        $this->assertArrayNotHasKey('token', $query);
-        parse_str(parse_url($url, PHP_URL_FRAGMENT), $fragment);
-        $this->assertNotEmpty($fragment['token']);
+        $this->assertNotEmpty($query['token']);
+        $this->assertNull(parse_url($url, PHP_URL_FRAGMENT));
         $this->assertSame($expected, $query['to'] ?? null);
     }
 
