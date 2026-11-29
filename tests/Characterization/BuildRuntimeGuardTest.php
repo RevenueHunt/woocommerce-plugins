@@ -74,6 +74,16 @@ final class BuildRuntimeGuardTest extends TestCase
         $this->assertBuildResult('export {};', json_encode(['frontend' => str_repeat('a', 40)]), 'development marker', ['chunk.js' => $entry]);
     }
 
+    public function test_build_accepts_a_production_host_that_only_contains_ts_net(): void
+    {
+        $this->assertBuildResult('fetch("https://store.ts.net.example.com/api");', json_encode(['frontend' => str_repeat('a', 40)]), null);
+    }
+
+    public function test_build_refuses_a_runtime_stamped_for_a_lab_backend(): void
+    {
+        $this->assertBuildResult('export {};', json_encode(['frontend' => str_repeat('a', 40) . '-lab']), 'frontend must be a 40-character hexadecimal commit SHA');
+    }
+
     public function test_build_accepts_a_production_runtime_with_a_full_frontend_sha(): void
     {
         $this->assertBuildResult('const isDevelopment = false; export {};', json_encode(['frontend' => str_repeat('A1', 20)]), null);
