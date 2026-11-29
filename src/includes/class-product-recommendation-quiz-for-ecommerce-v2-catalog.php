@@ -64,14 +64,16 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Catalog {
 		}
 		$uploads   = wp_upload_dir();
 		$directory = $uploads['basedir'] . '/prq-catalog';
+		// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Private local guard files beside the catalogue, as the fopen below.
 		if ( ! empty( $uploads['error'] ) || ! wp_mkdir_p( $directory ) ||
 			false === file_put_contents( $directory . '/.htaccess', "<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n" ) ||
 			false === file_put_contents( $directory . '/index.php', "<?php // Silence is golden.\n" ) ) {
 			delete_option( 'prq_v2_catalog_active' );
 			return false;
 		}
-		$path    = $directory . '/prq-catalog-' . $id . '.php';
-		$state   = array(
+		// phpcs:enable WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		$path  = $directory . '/prq-catalog-' . $id . '.php';
+		$state = array(
 			'path'     => $path,
 			'page'     => 1,
 			'products' => 0,
