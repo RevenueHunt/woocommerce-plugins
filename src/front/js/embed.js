@@ -1,4 +1,4 @@
-/*! RevenueHunt embed.js commit=6889f041d */
+/*! RevenueHunt embed.js commit=9f66aced8 */
 "use strict";
 // embedjs embed.js embed js
 
@@ -491,6 +491,57 @@ window.iFrameEvent = iFrameEvent;
         });
     }
 
+    // Cookie consent for the pixels we forward quiz events to: Google Analytics
+    // (gtagTrack), GA4 (prqGa4Track) and the Meta Pixel (fbPixel).
+    //
+    // Why: these events used to be sent whatever the visitor chose in the store's
+    // cookie banner (reported by a Shopify merchant, 2026-11-26). They are marketing
+    // data, so they now wait for marketing consent, checked again on every event.
+    // fbPixel also loads Meta's fbevents.js when the merchant's pixel is not on the
+    // page, so without consent Meta's script and cookies are not loaded at all.
+    //
+    // Same rules as the V2/V3 storefront (frontend_v2 app/services/ahoyClient.client.tsx,
+    // marketingAllowed), except V3's standalone hook RevenueHuntStore.hasConsent, which
+    // V1 does not offer. Keep the two in step:
+    // - Shopify: the Customer Privacy API, which we load ourselves because Shopify only
+    //   puts it on the page when its banner needs it. Needs marketingAllowed and
+    //   saleOfDataAllowed (false after a data-sale opt-out). Where the region needs no
+    //   consent, Shopify answers true. If the API cannot be read, nothing is sent.
+    // - WordPress/WooCommerce: the WP Consent API's 'marketing' category, when the site has it.
+    // - Otherwise (no consent API we can read): allowed, as before. Other consent tools
+    //   (e.g. OneTrust, Cookiebot) still control the pixels they load themselves.
+    // Global Privacy Control always blocks. Events before consent are dropped, not
+    // queued, so a visitor who accepts mid-quiz is tracked from the next event.
+    var consentApiLoaded;
+
+    function loadConsentApi(loadFeatures) {
+      if (!consentApiLoaded) {
+        consentApiLoaded = new Promise(function (resolve) {
+          loadFeatures([{ name: 'consent-tracking-api', version: '0.1' }], function () { resolve(); });
+        });
+      }
+      return consentApiLoaded;
+    }
+
+    function marketingAllowed() {
+      if (window.navigator.globalPrivacyControl === true) return Promise.resolve(false);
+
+      var loadFeatures = window.Shopify && window.Shopify.loadFeatures;
+      if (loadFeatures) {
+        return loadConsentApi(loadFeatures).then(function () {
+          var privacy = window.Shopify.customerPrivacy;
+          return !!privacy && privacy.marketingAllowed() === true && privacy.saleOfDataAllowed() === true;
+        }).catch(function () { return false; });
+      }
+
+      try {
+        if (window.wp_has_consent) return Promise.resolve(window.wp_has_consent('marketing') === true);
+      } catch (err) {
+        return Promise.resolve(false);
+      }
+      return Promise.resolve(true);
+    }
+
     function fbPixel(facebook_pixel, action, event, quizParams) {
 
 
@@ -634,35 +685,42 @@ window.iFrameEvent = iFrameEvent;
           e = JSON.parse(event.data);
         }
 
-        try {
-          if(e.action === 'gtag_event'){
-            console_log('gtag_event')
-            console_log(e)
-            gtagTrack(e.gtag_id, e.gtag_action, e.gtag_category, e.gtag_label);
-          }
-        }
-        catch(e) {
-          console_log(e);
-        }
+        // Pixel events wait for the visitor's marketing consent (see marketingAllowed).
+        if (e.action === 'gtag_event' || e.action === 'ga4_event' || e.action === 'fbpixel_event') {
+          marketingAllowed().then(function (allowed) {
+            if (!allowed) return;
 
-        try {
-          if(e.action === 'ga4_event'){
-            console_log('ga4_event')
-            console_log(e)
-            prqGa4Track(e.event, e.params);
-          }
-        }
-        catch(e) {
-          console_log(e);
-        }
+            try {
+              if(e.action === 'gtag_event'){
+                console_log('gtag_event')
+                console_log(e)
+                gtagTrack(e.gtag_id, e.gtag_action, e.gtag_category, e.gtag_label);
+              }
+            }
+            catch(e) {
+              console_log(e);
+            }
 
-        try {
-          if(e.action === 'fbpixel_event'){
-            fbPixel(e.facebook_pixel, e.fbq_action, e.fbq_event, e.fbq_params);
-          }
-        }
-        catch(e) {
-          console_log(e);
+            try {
+              if(e.action === 'ga4_event'){
+                console_log('ga4_event')
+                console_log(e)
+                prqGa4Track(e.event, e.params);
+              }
+            }
+            catch(e) {
+              console_log(e);
+            }
+
+            try {
+              if(e.action === 'fbpixel_event'){
+                fbPixel(e.facebook_pixel, e.fbq_action, e.fbq_event, e.fbq_params);
+              }
+            }
+            catch(e) {
+              console_log(e);
+            }
+          });
         }
 
         // var platform = getPlatform();
