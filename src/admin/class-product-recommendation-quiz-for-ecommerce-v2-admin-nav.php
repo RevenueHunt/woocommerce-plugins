@@ -13,6 +13,11 @@ if ( ! defined( 'WPINC' ) ) {
 class Product_Recommendation_Quiz_For_Ecommerce_V2_Admin_Nav {
 
 	/**
+	 * The last menu fetched, kept until the next one replaces it: {source, items, refresh_at}.
+	 */
+	const OPTION = 'prq_v2_admin_nav';
+
+	/**
 	 * Menus already resolved during this request, keyed by admin URL and locale.
 	 *
 	 * @var array<string, array<array{path: string, label: string}>>
@@ -20,7 +25,8 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Admin_Nav {
 	private static $request_items = array();
 
 	/**
-	 * Memoize the menu per request; refresh only on the plugin's own admin page.
+	 * The last fetched menu, on every admin screen; only the plugin's own page fetches a new one, a day after the
+	 * last fetch (five minutes after a failure, which keeps the last menu).
 	 *
 	 * @return array<array{path: string, label: string}> Validated menu items.
 	 */
@@ -30,24 +36,31 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Admin_Nav {
 			return array();
 		}
 		$locale = get_locale();
-		$key    = 'prq_v2_admin_nav_' . md5( $connection['admin_url'] . '|' . $locale );
-		if ( isset( self::$request_items[ $key ] ) ) {
-			return self::$request_items[ $key ];
+		$source = md5( $connection['admin_url'] . '|' . $locale );
+		if ( isset( self::$request_items[ $source ] ) ) {
+			return self::$request_items[ $source ];
 		}
-		$cached = get_transient( $key );
-		if ( ! is_array( $cached ) ) {
-			// Unrelated admin screens must never wait for the remote menu.
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only page selection, not an action.
-			if ( ! isset( $_GET['page'] ) || 'prqfw' !== $_GET['page'] ) {
-				self::$request_items[ $key ] = array();
-				return array();
-			}
+		$saved = get_option( self::OPTION );
+		$saved = is_array( $saved ) && ( $saved['source'] ?? null ) === $source ? $saved : null;
+		$items = $saved['items'] ?? array();
+		// Unrelated admin screens must never wait for the remote menu.
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only page selection, not an action.
+		$plugin_page = isset( $_GET['page'] ) && 'prqfw' === $_GET['page'];
+		if ( $plugin_page && ( null === $saved || $saved['refresh_at'] <= time() ) ) {
 			$fetched = self::fetch_items( $connection['admin_url'], $locale );
-			$cached  = $fetched ?? array();
-			set_transient( $key, $cached, null === $fetched ? 5 * MINUTE_IN_SECONDS : DAY_IN_SECONDS );
+			$items   = $fetched ?? $items;
+			update_option(
+				self::OPTION,
+				array(
+					'source'     => $source,
+					'items'      => $items,
+					'refresh_at' => time() + ( null === $fetched ? 5 * MINUTE_IN_SECONDS : DAY_IN_SECONDS ),
+				),
+				true
+			);
 		}
-		self::$request_items[ $key ] = $cached;
-		return $cached;
+		self::$request_items[ $source ] = $items;
+		return $items;
 	}
 
 	/**

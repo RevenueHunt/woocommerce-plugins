@@ -181,6 +181,7 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2 {
 		$orders->set_webhook_status( 'delete' );
 		Product_Recommendation_Quiz_For_Ecommerce_V2_Storefront::uninstall();
 		delete_option( 'prq_v2_picked_metafields' );
+		delete_option( 'prq_v2_admin_nav' );
 		delete_option( self::OPTION );
 
 		$route     = '/api/woocommerce/uninstalled';

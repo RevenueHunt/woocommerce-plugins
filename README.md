@@ -54,9 +54,11 @@ V1-only. The admin iframe receives a server-minted, 60-second HS256 launch token
 
 V2 WordPress submenus come from the public `<admin_url>/api/admin-nav` endpoint,
 with `platform=woocommerce` and the WordPress locale. Validated paths and plain-text
-labels are cached for one day; fetch failures are cached as an empty list for five
-minutes and leave only the main Product Quiz item. Results are also memoized per
-request, so repeated lookups never repeat the HTTP request. Menu clicks launch
+labels are kept in an option until the next fetch replaces them, so every wp-admin
+screen shows the same submenu. Only the plugin's own page fetches, a day after the
+last fetch (five minutes after a failure, which keeps the last menu; with none yet,
+only the main Product Quiz item shows). Results are also memoized per request, so
+repeated lookups never repeat the HTTP request. Menu clicks launch
 only exact advertised destinations. Origin- and iframe-source-checked
 `rh:navigate` messages keep the selected submenu and reload URL aligned with
 in-iframe navigation. Once the app has sent its first `rh:navigate`, plain clicks on
