@@ -276,22 +276,28 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Storefront {
 		return array( 'ok' => true );
 	}
 
-	/** Return versions and placements for V2 reconciliation. @return array Store inventory. */
+	/** Return versions, copy runtimes, and placements for V2 reconciliation. @return array Store inventory. */
 	public function get_storefront() {
-		$quizzes = array();
+		$quizzes       = array();
+		$quiz_runtimes = array();
 		foreach ( get_option( self::QUIZZES, array() ) as $id => $quiz ) {
-			$quizzes[ $id ] = $quiz['version'];
+			$quizzes[ $id ]       = $quiz['version'];
+			$quiz_runtimes[ $id ] = $quiz['runtime'];
 		}
-		$assistants = array();
+		$assistants         = array();
+		$assistant_runtimes = array();
 		foreach ( get_option( self::ASSISTANTS, array() ) as $id => $assistant ) {
-			$assistants[ $id ] = $assistant['version'];
+			$assistants[ $id ]         = $assistant['version'];
+			$assistant_runtimes[ $id ] = $assistant['runtime'];
 		}
 		return array(
-			'runtime'      => self::runtime(),
-			'quizzes'      => (object) $quizzes,
-			'assistants'   => (object) $assistants,
-			'v1Storefront' => Product_Recommendation_Quiz_For_Ecommerce_V2::v1_storefront_held(),
-			'placements'   => ( new Product_Recommendation_Quiz_For_Ecommerce_V2_Placements() )->scan(),
+			'runtime'           => self::runtime(),
+			'quizzes'           => (object) $quizzes,
+			'assistants'        => (object) $assistants,
+			'quizRuntimes'      => (object) $quiz_runtimes,
+			'assistantRuntimes' => (object) $assistant_runtimes,
+			'v1Storefront'      => Product_Recommendation_Quiz_For_Ecommerce_V2::v1_storefront_held(),
+			'placements'        => ( new Product_Recommendation_Quiz_For_Ecommerce_V2_Placements() )->scan(),
 		);
 	}
 

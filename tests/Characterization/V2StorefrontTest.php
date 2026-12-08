@@ -374,6 +374,10 @@ final class V2StorefrontTest extends TestCase
         $this->assertSame(1, $active['runtime']);
         $this->assertEquals((object) ['abc' => 'v42'], $active['quizzes']);
         $this->assertEquals((object) ['asst1' => 'assistant-v1'], $active['assistants']);
+        $this->assertIsObject($active['quizRuntimes']);
+        $this->assertIsObject($active['assistantRuntimes']);
+        $this->assertSame(['abc' => 1], (array) $active['quizRuntimes']);
+        $this->assertSame(['asst1' => 1], (array) $active['assistantRuntimes']);
         $rows = $active['placements'];
         $this->assertSame(['inline', 'shortcode', 'quiz-link', 'quiz-link', 'link-popup', 'assistant', 'quiz-link', 'quiz-button', 'quiz-link', 'menu-link', 'shortcode', 'quiz-link'], array_column($rows, 'kind'));
         $this->assertSame(['nested', 'abc', 'Page2', 'Page2', '', null, 'Nav4', 'widget', 'Widget3', 'Menu5', 'Elementor6', 'Elementor7'], array_column($rows, 'quizId'));

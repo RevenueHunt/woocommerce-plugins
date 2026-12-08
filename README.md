@@ -93,11 +93,12 @@ the public assistant shell (`assistant-<sqid>.html`), never instructions or skil
 During an assistant rollout the push removes the shell but retains its metadata;
 the footer gives it `src: null` so V2 chooses each conversation's version.
 `PUT|GET /prq/v3/storefront` stores storefront settings and reports local quiz and
-assistant versions, the bundled runtime version, and placements in published
-posts/pages, templates, reusable blocks and block widgets. Uninstall removes the
-copies and all three small, autoloaded storefront options. `prq_v2_assistants` is
-the only source of assistant picker names; storefront pushes need no assistants
-list (a redundant list is ignored). Quiz and assistant PUT/DELETE operations share
+assistant versions, per-copy runtime requirements (`quizRuntimes` and
+`assistantRuntimes`, maps from SQID to integer), the bundled runtime version, and
+placements in published posts/pages, templates, reusable blocks and block widgets.
+Uninstall removes the copies and all three small, autoloaded storefront options.
+`prq_v2_assistants` is the only source of assistant picker names; storefront pushes
+need no assistants list (a redundant list is ignored). Quiz and assistant PUT/DELETE operations share
 a MySQL named lock, invalidate the index caches before reading, and return 503 if
 the lock cannot be acquired within ten seconds so V2 can retry.
 
