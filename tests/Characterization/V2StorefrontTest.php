@@ -140,55 +140,65 @@ final class V2StorefrontTest extends TestCase
 
     #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
     #[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
-    public function test_assistant_push_rollout_and_delete_store_only_shell_and_public_metadata(): void
+    public function test_assistant_push_rollout_and_delete_store_only_published_files_and_public_metadata(): void
     {
         Functions\expect('wp_enqueue_script_module')->times(3)->with('prq-v2-quiz-renderer', 'https://shop.example/wp-content/plugins/prq/assets/v2/quiz-renderer.js', [], PRQ_PLUGIN_VERSION);
         Functions\expect('wp_enqueue_script')->never();
         $store = new Storefront();
+        $live = ['format' => 'html', 'version' => 1, 'html' => '<main>Welcome! How can I help?</main>'];
+        // A plugin from before the published file left a raw shell copy; the next push removes it.
+        mkdir($this->uploads . '/prq-v2', 0777, true);
+        file_put_contents($this->uploads . '/prq-v2/assistant-asst1.html', '<main>Old shell</main>');
         $body = ['name' => 'Shopping assistant', 'version' => 'assistant-v1', 'runtime' => 1,
-            'shell' => '<main>Welcome! How can I help?</main>', 'experiment' => null,
+            'shell' => null, 'artifact' => $live, 'treatment' => null, 'experiment' => null,
             'instructions' => 'PRIVATE INSTRUCTIONS', 'skills' => ['PRIVATE SKILL']];
         $request = $this->request('PUT', '/prq/v3/assistants/asst1', $body);
         $this->options['prq_v1_storefront'] = 1;
         $this->assertTrue((new V2())->authorize($request));
         $this->assertSame(['ok' => true], $store->put_assistant($request));
         $this->assertSame('ended', $this->options['prq_v1_storefront'] ?? null);
-        $path = $this->uploads . '/prq-v2/assistant-asst1.html';
-        $this->assertSame($body['shell'], file_get_contents($path));
+        $path = $this->uploads . '/prq-v2/assistant-asst1';
+        $this->assertFileDoesNotExist($path . '.html');
+        $this->assertSame($live, json_decode(file_get_contents($path . '.html.json'), true));
         $this->assertSame(['name' => 'Shopping assistant', 'version' => 'assistant-v1', 'runtime' => 1, 'experiment' => null], $this->options[Storefront::ASSISTANTS]['asst1']);
         $this->assertSame([], glob($this->uploads . '/prq-v2/.prq-*'));
         $delivery = new Delivery();
         $this->assertSame('<div data-prq-assistant="asst1"></div>', $delivery->piece('assistant', ['assistantId' => 'asst1']));
         ob_start(); $delivery->footer(); $html = ob_get_clean();
         $data = json_decode(strip_tags($html), true, 512, JSON_THROW_ON_ERROR);
-        $this->assertSame(['src' => 'https://shop.example/wp-content/uploads/prq-v2/assistant-asst1.html?v=assistant-v1', 'runtime' => 1], $data['assistants']['asst1']);
+        $this->assertSame(['src' => 'https://shop.example/wp-content/uploads/prq-v2/assistant-asst1.html.json?v=assistant-v1', 'treatmentSrc' => null, 'experiment' => null, 'runtime' => 1], $data['assistants']['asst1']);
         $this->assertStringNotContainsString('PRIVATE', $html);
 
-        $body['shell'] = null;
-        $body['version'] = 'rollout-v2';
+        // A Rollout stores both arms, like a quiz's.
+        $body['treatment'] = ['format' => 'html', 'version' => 1, 'html' => '<main>Treatment</main>'];
         $body['experiment'] = ['id' => 'rollout1', 'trafficSplit' => 50];
         $this->assertSame(['ok' => true], $store->put_assistant($this->request('PUT', '/prq/v3/assistants/asst1', $body)));
-        $this->assertFileDoesNotExist($path);
-        $this->assertSame(['name' => 'Shopping assistant', 'version' => 'rollout-v2', 'runtime' => 1, 'experiment' => $body['experiment']], $this->options[Storefront::ASSISTANTS]['asst1']);
+        $this->assertSame($body['treatment'], json_decode(file_get_contents($path . '-treatment.html.json'), true));
+        $this->assertSame(['name' => 'Shopping assistant', 'version' => 'assistant-v1', 'runtime' => 1, 'experiment' => $body['experiment']], $this->options[Storefront::ASSISTANTS]['asst1']);
         $delivery = new Delivery();
         $delivery->piece('assistant', []);
         ob_start(); $delivery->footer(); $data = json_decode(strip_tags(ob_get_clean()), true, 512, JSON_THROW_ON_ERROR);
-        $this->assertSame(['src' => null, 'runtime' => 1], $data['assistants']['asst1']);
+        $this->assertSame(['src' => 'https://shop.example/wp-content/uploads/prq-v2/assistant-asst1.html.json?v=assistant-v1',
+            'treatmentSrc' => 'https://shop.example/wp-content/uploads/prq-v2/assistant-asst1-treatment.html.json?v=assistant-v1-rollout1',
+            'experiment' => $body['experiment'], 'runtime' => 1], $data['assistants']['asst1']);
 
-        $body['shell'] = '<main>Rollout finished</main>';
-        $body['experiment'] = null;
-        $body['version'] = 'assistant-v2';
-        $store->put_assistant($this->request('PUT', '/prq/v3/assistants/asst1', $body));
-        $this->assertSame($body['shell'], file_get_contents($path));
-        // Missing local files must fall back to V2 even outside a rollout.
-        unlink($path);
+        // A push from a backend before the published file (a shell, no file) leaves V2 to load it.
+        $old = ['name' => 'Shopping assistant', 'version' => 'assistant-v2', 'runtime' => 1, 'shell' => '<main>Shell</main>', 'experiment' => null];
+        $this->assertSame(['ok' => true], $store->put_assistant($this->request('PUT', '/prq/v3/assistants/asst1', $old)));
+        $this->assertFileDoesNotExist($path . '.html');
+        $this->assertFileDoesNotExist($path . '.html.json');
+        $this->assertFileDoesNotExist($path . '-treatment.html.json');
         $delivery = new Delivery();
         $delivery->piece('assistant', []);
         ob_start(); $delivery->footer(); $data = json_decode(strip_tags(ob_get_clean()), true, 512, JSON_THROW_ON_ERROR);
-        $this->assertSame(['src' => null, 'runtime' => 1], $data['assistants']['asst1']);
+        $this->assertSame(['src' => null, 'treatmentSrc' => null, 'experiment' => null, 'runtime' => 1], $data['assistants']['asst1']);
+
+        $invalid = $store->put_assistant($this->request('PUT', '/prq/v3/assistants/asst1', ['artifact' => ['format' => 'json']] + $body));
+        $this->assertSame('prq_invalid_assistant', $invalid->get_error_code());
         $store->put_assistant($this->request('PUT', '/prq/v3/assistants/asst1', $body));
         $this->assertSame(['ok' => true], $store->delete_assistant($this->request('DELETE', '/prq/v3/assistants/asst1')));
-        $this->assertFileDoesNotExist($path);
+        $this->assertFileDoesNotExist($path . '.html.json');
+        $this->assertFileDoesNotExist($path . '-treatment.html.json');
         $this->assertSame([], $this->options[Storefront::ASSISTANTS]);
     }
 
@@ -245,7 +255,7 @@ final class V2StorefrontTest extends TestCase
         $this->assertSame($settings, $this->options[Storefront::STOREFRONT]);
         $store->put_storefront($this->request('PUT', '/prq/v3/storefront', $settings + ['assistants' => [['id' => 'obsolete', 'name' => 'Not a second index']]]));
         $this->assertArrayNotHasKey('assistants', $this->options[Storefront::STOREFRONT]);
-        $store->put_assistant($this->request('PUT', '/prq/v3/assistants/asst1', ['name' => 'Store assistant', 'version' => 'assistant-v1', 'runtime' => 1, 'shell' => '<main>Assistant</main>', 'experiment' => null]));
+        $store->put_assistant($this->request('PUT', '/prq/v3/assistants/asst1', ['name' => 'Store assistant', 'version' => 'assistant-v1', 'runtime' => 1, 'artifact' => ['format' => 'html', 'version' => 1, 'html' => '<main>Assistant</main>'], 'experiment' => null]));
         $store->put_quiz($this->request('PUT', '/prq/v3/quizzes/abc', $this->body()));
         $content = '[product_recommendation_quiz id="abc"]<!-- wp:group --><!-- wp:revenuehunt/product-recommendation-quiz-for-ecommerce {"id":"nested"} /--><!-- /wp:group --><a href="#quiz-Page2">Open</a><a href="#quiz-Page2">Another</a>';
         $widget = '<!-- wp:revenuehunt/chat-button-quiz {"quizId":"widget"} /--><a href="#quiz-Widget3">Open</a>';
@@ -397,7 +407,7 @@ final class V2StorefrontTest extends TestCase
             $put = $type === 'quiz' ? 'put_quiz' : 'put_assistant';
             $delete = $type === 'quiz' ? 'delete_quiz' : 'delete_assistant';
             $route = '/prq/v3/' . ($type === 'quiz' ? 'quizzes' : 'assistants') . '/';
-            $body = $type === 'quiz' ? $this->body() : ['name' => 'Assistant', 'version' => 'v1', 'runtime' => 1, 'shell' => '<main>Hello</main>', 'experiment' => null];
+            $body = $type === 'quiz' ? $this->body() : ['name' => 'Assistant', 'version' => 'v1', 'runtime' => 1, 'artifact' => ['format' => 'html', 'version' => 1, 'html' => '<main>Hello</main>'], 'experiment' => null];
             $cache = [$name => [], 'alloptions' => [$name => []], 'notoptions' => [$name => true]];
             $this->assertSame(['ok' => true], $store->$put($this->request('PUT', $route . 'A', $body)));
             $cache = [$name => [], 'alloptions' => [$name => []], 'notoptions' => [$name => true]];
@@ -422,7 +432,7 @@ final class V2StorefrontTest extends TestCase
         Functions\expect('update_option')->never();
         $store = new Storefront();
         foreach (['put_quiz', 'delete_quiz', 'put_assistant', 'delete_assistant'] as $method) {
-            $body = str_contains($method, 'assistant') ? ['name' => 'Assistant', 'version' => 'v1', 'runtime' => 1, 'shell' => '<main>Hello</main>', 'experiment' => null] : $this->body();
+            $body = str_contains($method, 'assistant') ? ['name' => 'Assistant', 'version' => 'v1', 'runtime' => 1, 'artifact' => ['format' => 'html', 'version' => 1, 'html' => '<main>Hello</main>'], 'experiment' => null] : $this->body();
             $error = $store->$method($this->request('PUT', '/prq/v3/unused/A', $body));
             $this->assertSame(503, $error->get_error_data()['status']);
         }
@@ -436,7 +446,7 @@ final class V2StorefrontTest extends TestCase
         $error = $store->put_quiz($this->request('PUT', '/prq/v3/quizzes/A', $this->body()));
         $this->assertSame(500, $error->get_error_data()['status']);
         $this->assertFalse($this->lockHeld);
-        $error = $store->put_assistant($this->request('PUT', '/prq/v3/assistants/A', ['name' => 'Assistant', 'version' => 'v1', 'runtime' => 1, 'shell' => '<main>Hello</main>', 'experiment' => null]));
+        $error = $store->put_assistant($this->request('PUT', '/prq/v3/assistants/A', ['name' => 'Assistant', 'version' => 'v1', 'runtime' => 1, 'artifact' => ['format' => 'html', 'version' => 1, 'html' => '<main>Hello</main>'], 'experiment' => null]));
         $this->assertSame(500, $error->get_error_data()['status']);
         $this->assertFalse($this->lockHeld);
         $this->assertSame(1, $this->options['prq_v1_storefront']);
@@ -494,7 +504,7 @@ final class V2StorefrontTest extends TestCase
     {
         $store = new Storefront();
         $store->put_quiz($this->request('PUT', '/prq/v3/quizzes/abc', $this->body()));
-        $store->put_assistant($this->request('PUT', '/prq/v3/assistants/asst1', ['name' => 'Assistant', 'version' => 'v1', 'runtime' => 1, 'shell' => '<main>Assistant</main>', 'experiment' => null]));
+        $store->put_assistant($this->request('PUT', '/prq/v3/assistants/asst1', ['name' => 'Assistant', 'version' => 'v1', 'runtime' => 1, 'artifact' => ['format' => 'html', 'version' => 1, 'html' => '<main>Assistant</main>'], 'experiment' => null]));
         Storefront::uninstall();
         $this->assertDirectoryDoesNotExist($this->uploads . '/prq-v2');
         $this->assertArrayNotHasKey(Storefront::QUIZZES, $this->options);

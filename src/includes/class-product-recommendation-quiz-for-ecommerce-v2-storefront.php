@@ -126,8 +126,8 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Storefront {
 	}
 
 	/**
-	 * Store only the public assistant shell, never instructions or skills.
-	 * A rollout retains metadata but removes the shell so V2 selects the version.
+	 * Store only the assistant's published file (its public shell), never instructions or skills; a
+	 * running Rollout's Treatment file too, like a quiz's. Without a file the storefront loads it from V2.
 	 *
 	 * @param WP_REST_Request $request Signed assistant push.
 	 * @return array|WP_Error Result.
@@ -137,22 +137,30 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Storefront {
 		$body       = $request->get_json_params();
 		$experiment = isset( $body['experiment'] ) ? $body['experiment'] : null;
 		if ( ! is_string( $id ) || ! preg_match( '/^[A-Za-z0-9]+$/D', $id ) || ! is_array( $body ) ||
-			! isset( $body['name'], $body['version'], $body['runtime'] ) || ! array_key_exists( 'shell', $body ) ||
+			! isset( $body['name'], $body['version'], $body['runtime'] ) ||
 			! is_string( $body['name'] ) || ( ! is_string( $body['version'] ) && ! is_int( $body['version'] ) ) || ! is_int( $body['runtime'] ) || $body['runtime'] < 1 ||
 			( null !== $experiment && ! is_array( $experiment ) ) ||
-			( ! is_string( $body['shell'] ) && null !== $body['shell'] ) ) {
-			return new WP_Error( 'prq_invalid_assistant', 'Invalid published assistant shell.', array( 'status' => 400 ) );
+			( isset( $body['artifact'] ) && ! $this->is_artifact( $body['artifact'] ) ) ||
+			( isset( $body['treatment'] ) && ! $this->is_artifact( $body['treatment'] ) ) ) {
+			return new WP_Error( 'prq_invalid_assistant', 'Invalid published assistant file.', array( 'status' => 400 ) );
 		}
 		return $this->update_index(
 			self::ASSISTANTS,
 			function ( $assistants ) use ( $id, $body, $experiment ) {
 				$uploads = wp_upload_dir();
 				$dir     = $uploads['basedir'] . '/prq-v2';
-				$path    = $dir . '/assistant-' . $id . '.html';
-				if ( null === $body['shell'] ) {
-					wp_delete_file( $path );
-				} elseif ( ! empty( $uploads['error'] ) || ! wp_mkdir_p( $dir ) || ! $this->write_file( $path, $body['shell'] ) ) {
-					return new WP_Error( 'prq_store_copy_failed', 'Cannot write assistant store copy.', array( 'status' => 500 ) );
+				$path    = $dir . '/assistant-' . $id;
+				// The raw shell copy of plugins before the published file.
+				wp_delete_file( $path . '.html' );
+				foreach ( array(
+					'.html.json'           => isset( $body['artifact'] ) ? $body['artifact'] : null,
+					'-treatment.html.json' => isset( $body['treatment'] ) ? $body['treatment'] : null,
+				) as $suffix => $file ) {
+					if ( null === $file ) {
+						wp_delete_file( $path . $suffix );
+					} elseif ( ! empty( $uploads['error'] ) || ! wp_mkdir_p( $dir ) || ! $this->write_file( $path . $suffix, wp_json_encode( $file ) ) ) {
+						return new WP_Error( 'prq_store_copy_failed', 'Cannot write assistant store copy.', array( 'status' => 500 ) );
+					}
 				}
 				$assistants[ $id ] = array(
 					'name'       => $body['name'],
@@ -167,7 +175,7 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Storefront {
 	}
 
 	/**
-	 * Remove a public assistant shell and its picker entry.
+	 * Remove an assistant's published files and its picker entry.
 	 *
 	 * @param WP_REST_Request $request Signed deletion.
 	 * @return array|WP_Error Result.
@@ -181,7 +189,9 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Storefront {
 			self::ASSISTANTS,
 			function ( $assistants ) use ( $id ) {
 				$uploads = wp_upload_dir();
-				wp_delete_file( $uploads['basedir'] . '/prq-v2/assistant-' . $id . '.html' );
+				foreach ( array( '.html', '.html.json', '-treatment.html.json' ) as $suffix ) {
+					wp_delete_file( $uploads['basedir'] . '/prq-v2/assistant-' . $id . $suffix );
+				}
 				unset( $assistants[ $id ] );
 				return $assistants;
 			}

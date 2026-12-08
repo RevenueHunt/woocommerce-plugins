@@ -130,11 +130,16 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Delivery implements Product_R
 			);
 		}
 		$assistants = array();
+		// Files a quiz's way; a missing one (an older push) loads the assistant from V2.
 		foreach ( get_option( Product_Recommendation_Quiz_For_Ecommerce_V2_Storefront::ASSISTANTS, array() ) as $id => $assistant ) {
-			$path              = '/prq-v2/assistant-' . rawurlencode( (string) $id ) . '.html';
+			$path              = '/prq-v2/assistant-' . rawurlencode( (string) $id );
+			$experiment        = ! empty( $assistant['experiment'] ) ? $assistant['experiment'] : null;
+			$version           = (string) $assistant['version'];
 			$assistants[ $id ] = array(
-				'src'     => is_file( $uploads['basedir'] . $path ) ? $uploads['baseurl'] . $path . '?v=' . rawurlencode( (string) $assistant['version'] ) : null,
-				'runtime' => $assistant['runtime'],
+				'src'          => is_file( $uploads['basedir'] . $path . '.html.json' ) ? $uploads['baseurl'] . $path . '.html.json?v=' . rawurlencode( $version ) : null,
+				'treatmentSrc' => null !== $experiment && is_file( $uploads['basedir'] . $path . '-treatment.html.json' ) ? $uploads['baseurl'] . $path . '-treatment.html.json?v=' . rawurlencode( $version . '-' . $experiment['id'] ) : null,
+				'experiment'   => $experiment,
+				'runtime'      => $assistant['runtime'],
 			);
 		}
 		$data = array(
