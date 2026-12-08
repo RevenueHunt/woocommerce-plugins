@@ -17,6 +17,26 @@ if [[ ! "$built_from" =~ ^[0-9a-f]{40}$ ]]; then
   echo "The runtime names no clean frontend commit (runtime.json frontend: ${built_from:-none}). Rebuild it from a clean frontend_v2 checkout." >&2
   exit 1
 fi
+read_runtime() {
+  php -r '
+    $manifest = json_decode(file_get_contents($argv[1]), true);
+    $runtime = $manifest["runtime"] ?? null;
+    if (!is_int($runtime) || $runtime < 1) exit(1);
+    echo $runtime;
+  ' "$1"
+}
+if ! built_runtime="$(read_runtime "$source_dir/runtime.json")"; then
+  echo "The build's runtime.json must contain a positive integer runtime." >&2
+  exit 1
+fi
+if ! bundled_runtime="$(read_runtime "$target_dir/runtime.json")"; then
+  echo "The bundled runtime.json must contain a positive integer runtime." >&2
+  exit 1
+fi
+if [[ "$built_runtime" -lt "$bundled_runtime" ]]; then
+  echo "Cannot sync WooCommerce runtime $built_runtime: the plugin already bundles runtime $bundled_runtime." >&2
+  exit 1
+fi
 mkdir -p "$target_dir"
 # Remove old hashed chunks as well as the previous entry.
 find "$target_dir" -mindepth 1 -maxdepth 1 -exec rm -rf {} +

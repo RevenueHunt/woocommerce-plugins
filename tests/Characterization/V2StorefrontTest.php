@@ -138,6 +138,49 @@ final class V2StorefrontTest extends TestCase
         $this->assertSame([], $this->options[Storefront::QUIZZES]);
     }
 
+    public function test_quiz_push_requiring_a_newer_runtime_keeps_both_copies_and_options(): void
+    {
+        $store = new Storefront();
+        $route = '/prq/v3/quizzes/abc';
+        $body = array_replace($this->body(), ['runtime' => Storefront::runtime()]);
+        $this->assertSame(['ok' => true], $store->put_quiz($this->request('PUT', $route, $body)));
+        $path = $this->uploads . '/prq-v2/quiz-abc';
+        $this->options['prq_v1_storefront'] = 1;
+        $options = $this->options;
+        $new = array_replace($body, ['version' => 'v43', 'runtime' => $body['runtime'] + 1,
+            'artifact' => ['format' => 'html', 'html' => '<main>New quiz</main>'], 'treatment' => null]);
+
+        $error = $store->put_quiz($this->request('PUT', $route, $new));
+        $this->assertInstanceOf(\WP_Error::class, $error);
+        $this->assertSame('prq_runtime_unsupported', $error->get_error_code());
+        $this->assertSame(409, $error->get_error_data()['status']);
+        $this->assertStringContainsString('Update the RevenueHunt plugin', $error->get_error_message());
+        $this->assertSame($options, $this->options);
+        $this->assertSame(json_encode($body['artifact']), file_get_contents($path . '.html.json'));
+        $this->assertSame(json_encode($body['treatment']), file_get_contents($path . '-treatment.html.json'));
+    }
+
+    public function test_assistant_rollout_requiring_a_newer_runtime_keeps_the_shell_and_options(): void
+    {
+        $store = new Storefront();
+        $route = '/prq/v3/assistants/asst1';
+        $body = ['name' => 'Shopping assistant', 'version' => 'v1', 'runtime' => Storefront::runtime(),
+            'shell' => '<main>Welcome!</main>'];
+        $this->assertSame(['ok' => true], $store->put_assistant($this->request('PUT', $route, $body)));
+        $path = $this->uploads . '/prq-v2/assistant-asst1.html';
+        $options = $this->options;
+        $new = array_replace($body, ['version' => 'v2', 'runtime' => $body['runtime'] + 1,
+            'shell' => null, 'experiment' => ['id' => 'rollout1', 'trafficSplit' => 50]]);
+
+        $error = $store->put_assistant($this->request('PUT', $route, $new));
+        $this->assertInstanceOf(\WP_Error::class, $error);
+        $this->assertSame('prq_runtime_unsupported', $error->get_error_code());
+        $this->assertSame(409, $error->get_error_data()['status']);
+        $this->assertStringContainsString('Update the RevenueHunt plugin', $error->get_error_message());
+        $this->assertSame($options, $this->options);
+        $this->assertSame($body['shell'], file_get_contents($path));
+    }
+
     #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
     #[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
     public function test_assistant_push_rollout_and_delete_store_only_published_files_and_public_metadata(): void

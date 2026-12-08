@@ -22,6 +22,15 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Storefront {
 		return (int) $manifest['runtime'];
 	}
 
+	/** Reject a newer runtime contract before touching the current store copy. @return WP_Error */
+	private function unsupported_runtime() {
+		return new WP_Error(
+			'prq_runtime_unsupported',
+			'Update the RevenueHunt plugin to publish to your store.',
+			array( 'status' => 409 )
+		);
+	}
+
 	/**
 	 * Save a signed published quiz, replacing each JSON file atomically.
 	 *
@@ -36,6 +45,9 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Storefront {
 			! is_string( $body['name'] ) || ( ! is_string( $body['version'] ) && ! is_int( $body['version'] ) ) || ! is_int( $body['runtime'] ) || $body['runtime'] < 1 || ! is_bool( $body['scripts'] ) ||
 			! $this->is_artifact( $body['artifact'] ) || ( isset( $body['treatment'] ) && ! $this->is_artifact( $body['treatment'] ) ) ) {
 			return new WP_Error( 'prq_invalid_quiz', 'Invalid published HTML quiz.', array( 'status' => 400 ) );
+		}
+		if ( $body['runtime'] > self::runtime() ) {
+			return $this->unsupported_runtime();
 		}
 		return $this->update_index(
 			self::QUIZZES,
@@ -143,6 +155,9 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Storefront {
 			( isset( $body['artifact'] ) && ! $this->is_artifact( $body['artifact'] ) ) ||
 			( isset( $body['treatment'] ) && ! $this->is_artifact( $body['treatment'] ) ) ) {
 			return new WP_Error( 'prq_invalid_assistant', 'Invalid published assistant file.', array( 'status' => 400 ) );
+		}
+		if ( $body['runtime'] > self::runtime() ) {
+			return $this->unsupported_runtime();
 		}
 		return $this->update_index(
 			self::ASSISTANTS,
