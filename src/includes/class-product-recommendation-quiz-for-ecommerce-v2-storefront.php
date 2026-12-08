@@ -152,13 +152,17 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Storefront {
 				$path    = $dir . '/assistant-' . $id;
 				// The raw shell copy of plugins before the published file.
 				wp_delete_file( $path . '.html' );
+				// Each file's content hash names it in the footer URL: a rebake of the same version (a rename) is new.
+				$hashes = array();
 				foreach ( array(
-					'.html.json'           => isset( $body['artifact'] ) ? $body['artifact'] : null,
-					'-treatment.html.json' => isset( $body['treatment'] ) ? $body['treatment'] : null,
-				) as $suffix => $file ) {
-					if ( null === $file ) {
+					'artifact'  => '.html.json',
+					'treatment' => '-treatment.html.json',
+				) as $field => $suffix ) {
+					$json             = isset( $body[ $field ] ) ? wp_json_encode( $body[ $field ] ) : null;
+					$hashes[ $field ] = null === $json || false === $json ? null : substr( hash( 'sha256', $json ), 0, 16 );
+					if ( null === $json ) {
 						wp_delete_file( $path . $suffix );
-					} elseif ( ! empty( $uploads['error'] ) || ! wp_mkdir_p( $dir ) || ! $this->write_file( $path . $suffix, wp_json_encode( $file ) ) ) {
+					} elseif ( ! empty( $uploads['error'] ) || ! wp_mkdir_p( $dir ) || ! $this->write_file( $path . $suffix, $json ) ) {
 						return new WP_Error( 'prq_store_copy_failed', 'Cannot write assistant store copy.', array( 'status' => 500 ) );
 					}
 				}
@@ -167,6 +171,7 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Storefront {
 					'version'    => $body['version'],
 					'runtime'    => $body['runtime'],
 					'experiment' => $experiment,
+					'files'      => $hashes,
 				);
 				return $assistants;
 			},

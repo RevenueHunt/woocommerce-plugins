@@ -142,7 +142,7 @@ final class V2StorefrontTest extends TestCase
     #[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
     public function test_assistant_push_rollout_and_delete_store_only_published_files_and_public_metadata(): void
     {
-        Functions\expect('wp_enqueue_script_module')->times(3)->with('prq-v2-quiz-renderer', 'https://shop.example/wp-content/plugins/prq/assets/v2/quiz-renderer.js', [], PRQ_PLUGIN_VERSION);
+        Functions\expect('wp_enqueue_script_module')->times(4)->with('prq-v2-quiz-renderer', 'https://shop.example/wp-content/plugins/prq/assets/v2/quiz-renderer.js', [], PRQ_PLUGIN_VERSION);
         Functions\expect('wp_enqueue_script')->never();
         $store = new Storefront();
         $live = ['format' => 'html', 'version' => 1, 'html' => '<main>Welcome! How can I help?</main>'];
@@ -160,13 +160,15 @@ final class V2StorefrontTest extends TestCase
         $path = $this->uploads . '/prq-v2/assistant-asst1';
         $this->assertFileDoesNotExist($path . '.html');
         $this->assertSame($live, json_decode(file_get_contents($path . '.html.json'), true));
-        $this->assertSame(['name' => 'Shopping assistant', 'version' => 'assistant-v1', 'runtime' => 1, 'experiment' => null], $this->options[Storefront::ASSISTANTS]['asst1']);
+        $hash = fn ($file) => substr(hash('sha256', json_encode($file)), 0, 16);
+        $this->assertSame(['name' => 'Shopping assistant', 'version' => 'assistant-v1', 'runtime' => 1, 'experiment' => null,
+            'files' => ['artifact' => $hash($live), 'treatment' => null]], $this->options[Storefront::ASSISTANTS]['asst1']);
         $this->assertSame([], glob($this->uploads . '/prq-v2/.prq-*'));
         $delivery = new Delivery();
         $this->assertSame('<div data-prq-assistant="asst1"></div>', $delivery->piece('assistant', ['assistantId' => 'asst1']));
         ob_start(); $delivery->footer(); $html = ob_get_clean();
         $data = json_decode(strip_tags($html), true, 512, JSON_THROW_ON_ERROR);
-        $this->assertSame(['src' => 'https://shop.example/wp-content/uploads/prq-v2/assistant-asst1.html.json?v=assistant-v1', 'treatmentSrc' => null, 'experiment' => null, 'runtime' => 1], $data['assistants']['asst1']);
+        $this->assertSame(['src' => 'https://shop.example/wp-content/uploads/prq-v2/assistant-asst1.html.json?v=' . $hash($live), 'treatmentSrc' => null, 'experiment' => null, 'runtime' => 1], $data['assistants']['asst1']);
         $this->assertStringNotContainsString('PRIVATE', $html);
 
         // A Rollout stores both arms, like a quiz's.
@@ -174,13 +176,20 @@ final class V2StorefrontTest extends TestCase
         $body['experiment'] = ['id' => 'rollout1', 'trafficSplit' => 50];
         $this->assertSame(['ok' => true], $store->put_assistant($this->request('PUT', '/prq/v3/assistants/asst1', $body)));
         $this->assertSame($body['treatment'], json_decode(file_get_contents($path . '-treatment.html.json'), true));
-        $this->assertSame(['name' => 'Shopping assistant', 'version' => 'assistant-v1', 'runtime' => 1, 'experiment' => $body['experiment']], $this->options[Storefront::ASSISTANTS]['asst1']);
+        $this->assertSame($body['experiment'], $this->options[Storefront::ASSISTANTS]['asst1']['experiment']);
         $delivery = new Delivery();
         $delivery->piece('assistant', []);
         ob_start(); $delivery->footer(); $data = json_decode(strip_tags(ob_get_clean()), true, 512, JSON_THROW_ON_ERROR);
-        $this->assertSame(['src' => 'https://shop.example/wp-content/uploads/prq-v2/assistant-asst1.html.json?v=assistant-v1',
-            'treatmentSrc' => 'https://shop.example/wp-content/uploads/prq-v2/assistant-asst1-treatment.html.json?v=assistant-v1-rollout1',
+        $this->assertSame(['src' => 'https://shop.example/wp-content/uploads/prq-v2/assistant-asst1.html.json?v=' . $hash($live),
+            'treatmentSrc' => 'https://shop.example/wp-content/uploads/prq-v2/assistant-asst1-treatment.html.json?v=' . $hash($body['treatment']),
             'experiment' => $body['experiment'], 'runtime' => 1], $data['assistants']['asst1']);
+        // A rebake of the same version (a renamed assistant's blank title) gets a new URL.
+        $renamed = ['html' => '<main>Renamed</main>'] + $live;
+        $store->put_assistant($this->request('PUT', '/prq/v3/assistants/asst1', ['artifact' => $renamed] + $body));
+        $delivery = new Delivery();
+        $delivery->piece('assistant', []);
+        ob_start(); $delivery->footer(); $data = json_decode(strip_tags(ob_get_clean()), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertStringEndsWith('?v=' . $hash($renamed), $data['assistants']['asst1']['src']);
 
         // A push from a backend before the published file (a shell, no file) leaves V2 to load it.
         $old = ['name' => 'Shopping assistant', 'version' => 'assistant-v2', 'runtime' => 1, 'shell' => '<main>Shell</main>', 'experiment' => null];
