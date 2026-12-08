@@ -160,17 +160,20 @@ final class V2StorefrontTest extends TestCase
         $this->assertSame(json_encode($body['treatment']), file_get_contents($path . '-treatment.html.json'));
     }
 
-    public function test_assistant_rollout_requiring_a_newer_runtime_keeps_the_shell_and_options(): void
+    public function test_assistant_rollback_requiring_a_newer_runtime_keeps_both_files_and_options(): void
     {
         $store = new Storefront();
         $route = '/prq/v3/assistants/asst1';
         $body = ['name' => 'Shopping assistant', 'version' => 'v1', 'runtime' => Storefront::runtime(),
-            'shell' => '<main>Welcome!</main>'];
+            'artifact' => ['format' => 'html', 'version' => 1, 'html' => '<main>Welcome!</main>'],
+            'treatment' => ['format' => 'html', 'version' => 1, 'html' => '<main>Treatment</main>'],
+            'experiment' => ['id' => 'rollout1', 'trafficSplit' => 50]];
         $this->assertSame(['ok' => true], $store->put_assistant($this->request('PUT', $route, $body)));
-        $path = $this->uploads . '/prq-v2/assistant-asst1.html';
+        $path = $this->uploads . '/prq-v2/assistant-asst1';
         $options = $this->options;
-        $new = array_replace($body, ['version' => 'v2', 'runtime' => $body['runtime'] + 1,
-            'shell' => null, 'experiment' => ['id' => 'rollout1', 'trafficSplit' => 50]]);
+        $new = array_replace($body, ['runtime' => $body['runtime'] + 1,
+            'artifact' => ['html' => '<main>Updated welcome!</main>'] + $body['artifact'],
+            'treatment' => null, 'experiment' => null]);
 
         $error = $store->put_assistant($this->request('PUT', $route, $new));
         $this->assertInstanceOf(\WP_Error::class, $error);
@@ -178,7 +181,8 @@ final class V2StorefrontTest extends TestCase
         $this->assertSame(409, $error->get_error_data()['status']);
         $this->assertStringContainsString('Update the RevenueHunt plugin', $error->get_error_message());
         $this->assertSame($options, $this->options);
-        $this->assertSame($body['shell'], file_get_contents($path));
+        $this->assertSame(json_encode($body['artifact']), file_get_contents($path . '.html.json'));
+        $this->assertSame(json_encode($body['treatment']), file_get_contents($path . '-treatment.html.json'));
     }
 
     #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
