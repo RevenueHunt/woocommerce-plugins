@@ -237,7 +237,7 @@ final class V2StorefrontTest extends TestCase
 
     public function test_storefront_roundtrip_reports_placements_and_v1_hold(): void
     {
-        $settings = ['defaultQuiz' => 'abc', 'defaultAssistant' => 'asst1', 'siteWide' => ['popupLinks' => true, 'assistant' => ['enabled' => true]], 'overPlanAt' => null, 'customFeaturesBlockedAt' => null];
+        $settings = ['defaultQuiz' => 'abc', 'defaultAssistant' => 'asst1', 'siteWide' => ['popupLinks' => true, 'assistantBubble' => ['enabled' => true]], 'overPlanAt' => null, 'customFeaturesBlockedAt' => null];
         $store = new Storefront();
         $this->options['prq_v1_storefront'] = 1;
         $this->assertSame(['ok' => true], $store->put_storefront($this->request('PUT', '/prq/v3/storefront', $settings)));
