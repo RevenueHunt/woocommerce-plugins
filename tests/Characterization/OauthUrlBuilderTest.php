@@ -37,20 +37,17 @@ final class OauthUrlBuilderTest extends TestCase
 
         $url = $this->builder()->prquiz_get_woocommerce_auth_url();
 
-        $expected_query = http_build_query(
+        $this->assertStringStartsWith('https://example.com/wc-auth/v1/authorize/?', $url);
+        $this->assertSame(
             [
                 'app_name'     => 'Product Recommendation Quiz',
                 'scope'        => 'read_write',
                 'user_id'      => 'example.com',
                 'return_url'   => 'https://example.com/wp-admin/admin.php?page=prqfw',
-                'callback_url' => 'https://api.revenuehunt.com/api/v1/woocommerce/create',
+                'callback_url' => 'https://api.revenuehunt.com/api/v1/woocommerce/create?prq_v2=1',
             ],
-            '',
-            '&',
-            PHP_QUERY_RFC3986
+            wp_parse_str_compat(parse_url($url, PHP_URL_QUERY))
         );
-
-        $this->assertSame('https://example.com/wc-auth/v1/authorize/?' . $expected_query, $url);
         // RFC3986: spaces in app_name must be %20, never +.
         $this->assertStringContainsString('app_name=Product%20Recommendation%20Quiz', $url);
         $this->assertStringNotContainsString('+', $url);

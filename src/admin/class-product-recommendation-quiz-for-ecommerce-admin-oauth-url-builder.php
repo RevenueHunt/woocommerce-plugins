@@ -35,9 +35,11 @@ class Product_Recommendation_Quiz_For_Ecommerce_Admin_Oauth_Url_Builder {
 	 * @return string The WooCommerce authorization URL.
 	 */
 	public function prquiz_get_woocommerce_auth_url() {
-		$auth_base    = get_site_url( null, '/wc-auth/v1/authorize/' );
-		$return_url   = admin_url( 'admin.php?page=prqfw' );
-		$callback_url = PRQ_API_URL . '/api/v1/woocommerce/create';
+		$auth_base  = get_site_url( null, '/wc-auth/v1/authorize/' );
+		$return_url = admin_url( 'admin.php?page=prqfw' );
+
+		// Advertise 3.x capability; this flag does not authenticate the callback.
+		$callback_url = PRQ_API_URL . '/api/v1/woocommerce/create?prq_v2=1';
 
 		$params = array(
 			'app_name'     => 'Product Recommendation Quiz',

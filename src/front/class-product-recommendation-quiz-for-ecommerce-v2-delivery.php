@@ -166,6 +166,10 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Delivery implements Product_R
 			$data['cartUrl']     = wc_get_cart_url();
 			$data['checkoutUrl'] = wc_get_checkout_url();
 		}
+		// Subdirectory installs and custom REST prefixes need the store's own Store API root.
+		if ( function_exists( 'rest_url' ) ) {
+			$data['storeApiUrl'] = untrailingslashit( rest_url( 'wc/store/v1' ) );
+		}
 		if ( $this->site_wide ) {
 			$data['siteWide'] = $this->site_wide;
 		}
