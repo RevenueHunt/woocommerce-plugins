@@ -1,4 +1,4 @@
-/*! RevenueHunt embed.js commit=9f66aced8 */
+/*! RevenueHunt embed.js commit=e1c80a4879b7c4667de8d7a7a5cf50f47f6cc531 */
 "use strict";
 // embedjs embed.js embed js
 
@@ -667,6 +667,35 @@ window.iFrameEvent = iFrameEvent;
      * 
      * @param {MessageEvent} event - The event object associated with the 'message' event.
      */
+    var v1StorefrontPaused = false;
+
+    const standDownV1Storefront = (source) => {
+      const frames = Array.from(document.querySelectorAll('.rh-widget iframe'));
+      if (v1StorefrontPaused || !source || !frames.some(frame => frame.contentWindow === source)) return;
+
+      v1StorefrontPaused = true;
+      let quizLink;
+      document.querySelectorAll('.rh-modal').forEach(modal => {
+        if (modal.style.display !== 'none' && modal.dataset.quizLink) quizLink = modal.dataset.quizLink;
+        modal.remove();
+      });
+      if (window.prqPopup) {
+        window.prqPopup = false;
+        document.querySelector('body').style.overflow = null;
+      }
+      // Only a click needs to replay navigation. The new popup already reads a direct-load hash.
+      if (quizLink) {
+        const destination = new URL(quizLink, window.location.href);
+        if (!['http:', 'https:'].includes(destination.protocol)) return;
+        const current = new URL(window.location.href);
+        if (destination.origin !== current.origin || destination.pathname !== current.pathname || destination.search !== current.search) {
+          window.location.assign(destination.href);
+        } else if (destination.hash !== current.hash) {
+          window.location.hash = destination.hash;
+        }
+      }
+    };
+
     const addWindowEventListenerMessage = () => {
 
       console_log('embed.js - addWindowEventListenerMessage');
@@ -675,6 +704,11 @@ window.iFrameEvent = iFrameEvent;
         // Trust the quiz origin and cached admin pages during rollout. Local/dev
         // remain explicit exceptions for testing embed-development.js.
         if (event.origin !== RH_QUIZ_ORIGIN && event.origin !== RH_ADMIN_ORIGIN && event.origin !== 'http://localhost:9528' && event.origin !== 'https://admin-dev.revenuehunt.com' ) {
+          return;
+        }
+
+        if (event.data && event.data.type === 'rh-v1-paused') {
+          standDownV1Storefront(event.source);
           return;
         }
 
@@ -1268,6 +1302,15 @@ window.iFrameEvent = iFrameEvent;
       return url.includes('?') ? `${url}&${currency_params}` : `${url}?${currency_params}`;
     }
 
+    const storefrontIframeUrl = (url) => {
+      url = shopifyCurrency(url);
+      if (!window.Shopify || !window.Shopify.shop) return url;
+
+      const iframeUrl = new URL(url, document.URL);
+      iframeUrl.searchParams.set('storefront_shop', window.Shopify.shop);
+      return iframeUrl.href;
+    };
+
     // GET QUIZ PARAMS
     const quizParameters = function quizParameters(isPopup, autoscroll, popupWidth, popupHeight) {
       console_log('embed.js - quizParameters');
@@ -1393,15 +1436,19 @@ window.iFrameEvent = iFrameEvent;
       var inlines = document.querySelectorAll('.rh-widget');
       inlines.forEach(function(element) {
         var quizId = makeid();
-        var url = foolProofUrl(element.dataset.url);
-        try {
-          var parsedUrl = new URL(url);
-          url = getDomain() + parsedUrl.pathname + parsedUrl.search + parsedUrl.hash;
-        } catch (e) {
-          // Hand-written data-url without a scheme: keep it as before.
+        var url = element.dataset.url;
+        // showQuiz already built the popup's URL, including its prefill and popup parameters.
+        if (element.parentElement?.className !== 'rh-modal') {
+          url = foolProofUrl(url);
+          try {
+            var parsedUrl = new URL(url);
+            url = getDomain() + parsedUrl.pathname + parsedUrl.search + parsedUrl.hash;
+          } catch (e) {
+            // Hand-written data-url without a scheme: keep it as before.
+          }
+          url = generateIframeUrl(url, false, isAutoScroll(element.dataset.autoscroll));
         }
-        var iframeUrl = generateIframeUrl(url, false, isAutoScroll(element.dataset.autoscroll));
-        iframeUrl = shopifyCurrency(iframeUrl);
+        var iframeUrl = storefrontIframeUrl(url);
         console_log('RenderInlineEmbed - shopifyCurrency');
         console_log(iframeUrl);
         var iframe = document.createElement('iframe');
@@ -1427,13 +1474,14 @@ window.iFrameEvent = iFrameEvent;
 
           // CLICK EVENT LISTENER
           element.addEventListener('click', function (event) {
+            if (v1StorefrontPaused) return;
             event.preventDefault();
             // REMOVE ALL IDs FIRST
             if(document.getElementById(quizId)){
               document.getElementById(quizId).remove();    
             }
             // THEN RENDER IFRAME
-            showQuiz(quizId, false, 'true');
+            showQuiz(quizId, false, 'true', false, false, element.href);
           });
         }
       });
@@ -1709,7 +1757,8 @@ window.iFrameEvent = iFrameEvent;
     }
   };
 
-  const showQuiz = function showQuiz(quizId, resultsId, isPopup, popupWidth, popupHeight) {
+  const showQuiz = function showQuiz(quizId, resultsId, isPopup, popupWidth, popupHeight, quizLink) {
+    if (v1StorefrontPaused) return;
     if (isPopup && window.prqPopup) {
       console_log('window.isPopup: ' + isPopup);
       return;
@@ -1726,6 +1775,7 @@ window.iFrameEvent = iFrameEvent;
 
     var modal = document.createElement('div');
     modal.className = 'rh-modal';
+    if (quizLink) modal.dataset.quizLink = quizLink;
     // this z-index is not higher so the Rebuy cart still stays above
     modal.style.cssText = "display: block; position: fixed; z-index: 9998 !important; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(254,254,254,0.6);";
     var close = document.createElement('span');
@@ -1760,10 +1810,6 @@ window.iFrameEvent = iFrameEvent;
       iframeUrl = quizUrl + '/public/quiz/' + quizId + '/results/' + resultsId;
     }
 
-    iframeUrl = shopifyCurrency(iframeUrl);
-    console_log('showQuiz - shopifyCurrency');
-    console_log(iframeUrl);
-
     var inlines = document.querySelectorAll('.rh-inline');
     var inlineExists = false;
     if (checkInline && inlines.length > 0) {
@@ -1787,7 +1833,7 @@ window.iFrameEvent = iFrameEvent;
           iframe.name = 'Product Recommendation Quiz';
           iframe.title = 'Product Recommendation Quiz';
           iframe.ariaLabel = 'Product Recommendation Quiz';
-          iframe.src = iframeUrl;
+          iframe.src = storefrontIframeUrl(iframeUrl);
           iframe.id = quizId;
           iframe.style.cssText = 'transform-style: preserve-3d; padding: 0; border: none; margin: 0 auto; height: 100%; flex-grow: 1; background: url(data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjBweCIgIGhlaWdodD0iNjBweCIgIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgdmlld0JveD0iMCAwIDEwMCAxMDAiIHByZXNlcnZlQXNwZWN0UmF0aW89InhNaWRZTWlkIiBjbGFzcz0ibGRzLXJvbGxpbmciIHN0eWxlPSJiYWNrZ3JvdW5kOiBub25lOyI+PGNpcmNsZSBjeD0iNTAiIGN5PSI1MCIgZmlsbD0ibm9uZSIgbmctYXR0ci1zdHJva2U9Int7Y29uZmlnLmNvbG9yfX0iIG5nLWF0dHItc3Ryb2tlLXdpZHRoPSJ7e2NvbmZpZy53aWR0aH19IiBuZy1hdHRyLXI9Int7Y29uZmlnLnJhZGl1c319IiBuZy1hdHRyLXN0cm9rZS1kYXNoYXJyYXk9Int7Y29uZmlnLmRhc2hhcnJheX19IiBzdHJva2U9IiNkZGRkZGQiIHN0cm9rZS13aWR0aD0iNSIgcj0iNDUiIHN0cm9rZS1kYXNoYXJyYXk9IjIxMi4wNTc1MDQxMTczMTEwNSA3Mi42ODU4MzQ3MDU3NzAzNSIgdHJhbnNmb3JtPSJyb3RhdGUoMTEzLjk4MSA1MCA1MCkiPjxhbmltYXRlVHJhbnNmb3JtIGF0dHJpYnV0ZU5hbWU9InRyYW5zZm9ybSIgdHlwZT0icm90YXRlIiBjYWxjTW9kZT0ibGluZWFyIiB2YWx1ZXM9IjAgNTAgNTA7MzYwIDUwIDUwIiBrZXlUaW1lcz0iMDsxIiBkdXI9IjFzIiBiZWdpbj0iMHMiIHJlcGVhdENvdW50PSJpbmRlZmluaXRlIj48L2FuaW1hdGVUcmFuc2Zvcm0+PC9jaXJjbGU+PC9zdmc+) no-repeat center;';
           iframe.setAttribute('data-hj-allow-iframe', 'true');
@@ -1841,7 +1887,8 @@ window.iFrameEvent = iFrameEvent;
    * @return   {void}          // Returns nothing
    */
   const checkHash = function checkHash() {
-    
+    if (v1StorefrontPaused) return;
+
     const hash = window.location.hash;
 
     // This code is not relevant

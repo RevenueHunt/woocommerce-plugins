@@ -1,0 +1,1 @@
+var o=(e,t)=>`${e}/${t}`,i={compiledQuiz:"quiz.compiled.v2",recommendations:"recommendations.v1"};function u(e){const t=e.querySelector('meta[name="quiz-markup"]')?.getAttribute("content"),r=Number(t);return Number.isInteger(r)&&r>0?r:1}var n=["checkbox","select-multiple"];function s(e){return n.some(t=>t===e.toLowerCase())}export{o as i,s as n,u as r,i as t};
