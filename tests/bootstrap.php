@@ -16,6 +16,7 @@ require_once dirname(__DIR__) . '/vendor/autoload.php';
 define('PRQ_SKIP_BOOTSTRAP', true);
 if (!defined('WPINC'))            define('WPINC', 'wp-includes');
 if (!defined('MINUTE_IN_SECONDS')) define('MINUTE_IN_SECONDS', 60);
+if (!defined('DAY_IN_SECONDS')) define('DAY_IN_SECONDS', 86400);
 if (!defined('MB_IN_BYTES'))      define('MB_IN_BYTES', 1024 * 1024);
 
 /* ---- deterministic helper stubs (not the behavior under test) ---- */
