@@ -68,7 +68,6 @@ Easily connect with your favorite tools, including:
 ## See the Plugin in Action
 
 Explore how the plugin works in our [product recommendation quiz demo store](https://productrecommendationquiz.com/ "Demo Product Recommendation Quiz Store").  
-Or build your own quiz for free on a [test site](https://tastewp.com/template/d2pbbNMPvZg "Demo WooCommerce Dashboard").
 
 ## Installation
 
@@ -115,6 +114,6 @@ Please refer to our [FAQs page](https://revenuehunt.com/faqs/ "Frequently Asked 
 * Requires at least WP version: 6.0  
 * Tested up to WP version: 6.8.3  
 * Requires PHP: 7.4 or above  
-* Stable tag: 2.4.0  
+* Stable tag: 3.0.0-dev  
 * License: GPLv2 or later  
 * License URI: http://www.gnu.org/licenses/gpl-2.0.html
