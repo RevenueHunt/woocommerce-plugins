@@ -33,10 +33,10 @@ Then `composer check`, `composer build && bash tools/verify-build.sh`.
 
 ```bash
 SVN=~/Projects/RevenueHunt/v1/svn-wporg
+svn update "$SVN"   # first: pull what was committed on wp.org since (readme edits land there too)
 rsync -a --delete --exclude='.svn' build/product-recommendation-quiz-for-ecommerce/ "$SVN/trunk/"
 rsync -a build/product-recommendation-quiz-for-ecommerce/assets/ "$SVN/assets/"   # screenshots live in repo-root /assets/
 cd "$SVN"
-svn update
 svn add --force trunk assets >/dev/null
 svn ci -m "Bump X.X.X: <summary>"
 # tag the release (required for the public listing to publish the new version)
@@ -54,6 +54,10 @@ The listing page caches; a hard refresh (Cmd+Shift+R) after ~15 min should show 
 ( cd build && zip -rq ~/Desktop/product-recommendation-quiz-for-woocommerce.zip product-recommendation-quiz-for-woocommerce )
 # upload via dashboard: Version > Add Version > Version Number + ZIP + Changes in release
 ```
+
+After upload, on the vendor dashboard product page: the new version shows as current with its
+date, and no flags or warnings (missing files, wrong folder structure, version mismatch); fix and
+re-upload if any. Processing takes a few minutes.
 
 ## Release end-to-end test and update gate (written for 2.6.0)
 
@@ -76,7 +80,7 @@ In this order. Each step needs the one before it.
    - Put a product in a quiz result, take the quiz on the store, Add to cart: the cart has it.
    - The inline quiz pages show the quizzes; the pixel page loads nothing from connect.facebook.net.
    - Keep the store up for step 4.
-3. **Upload**: wordpress.org SVN (above) and woocommerce.com (below), from `composer build`.
+3. **Upload**: wordpress.org SVN and woocommerce.com (Quick deploy, above), from `composer build`.
 4. **Once 2.6.0 is live on both listings and checked**, raise `MIN_PLUGIN_VERSION` to `"2.6.0"`
    in the monolith and deploy: older plugins then show only "Update the plugin to continue" in
    the admin; their storefronts keep working. Check it on the test store:
@@ -95,6 +99,7 @@ and raise `MIN_PLUGIN_VERSION` only when every store must have the change.
 4. **wp.org listing display reads `trunk/README.txt`**, but the **downloaded zip is served from `tags/X.X.X/`**. If you edit README after tagging, edit BOTH or the zip and the listing will disagree.
 5. **Dev files never reach a zip**: `tools/build.php` assembles only `src/` + `shared/` + the target's files. Zip `build/`, never the repo or an install.
 6. **wp.org propagation: 5-15 min** after the tag commit. Browser cache too — hard refresh.
+7. **A readme edit made straight on wp.org SVN must also go into `targets/`**, or the next `rsync --delete` from `build/` undoes it (the 22 Oct 2026 TasteWP removal reached git only on 15 Dec 2026).
 
 ## Cross-references
 
