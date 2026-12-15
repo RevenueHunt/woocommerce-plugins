@@ -25,11 +25,14 @@ edit src/ ───► composer test ───► composer build ───► bu
 
 ```bash
 SVN=~/Projects/RevenueHunt/v1/svn-wporg
+svn update "$SVN"   # first: the checkout must be current or svn ci fails as out of date
 rsync -a --delete --exclude='.svn' build/product-recommendation-quiz-for-ecommerce/ "$SVN/trunk/"
 # screenshots live in the SVN repo-root /assets/, NOT in trunk:
 rsync -a build/product-recommendation-quiz-for-ecommerce/assets/ "$SVN/assets/"
 cd "$SVN"
-svn add --force trunk assets >/dev/null; svn ci -m "Bump X.Y.Z: <summary>"
+svn add --force trunk assets >/dev/null
+svn st | awk '/^!/{print $2}' | xargs -r svn rm   # files the build no longer has
+svn ci -m "Bump X.Y.Z: <summary>"
 svn cp ^/product-recommendation-quiz-for-ecommerce/trunk \
        ^/product-recommendation-quiz-for-ecommerce/tags/X.Y.Z -m "Tag X.Y.Z"
 ```

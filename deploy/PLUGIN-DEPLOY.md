@@ -38,6 +38,7 @@ rsync -a --delete --exclude='.svn' build/product-recommendation-quiz-for-ecommer
 rsync -a build/product-recommendation-quiz-for-ecommerce/assets/ "$SVN/assets/"   # screenshots live in repo-root /assets/
 cd "$SVN"
 svn add --force trunk assets >/dev/null
+svn st | awk '/^!/{print $2}' | xargs -r svn rm   # files the build no longer has
 svn ci -m "Bump X.X.X: <summary>"
 # tag the release (required for the public listing to publish the new version)
 svn cp ^/product-recommendation-quiz-for-ecommerce/trunk \
