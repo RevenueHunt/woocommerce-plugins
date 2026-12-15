@@ -97,14 +97,14 @@ final class BuildRuntimeGuardTest extends TestCase
         // WordPress Plugin Check: "Tested up to" lives only in the readmes, which must agree.
         $this->assertDoesNotMatchRegularExpression('/Tested up to:/', $source);
         $this->assertSame(PRQ_PLUGIN_VERSION, $version[1]);
-        $tested = null;
-        foreach (['woocommerce/readme.txt', 'ecommerce/README.txt'] as $name) {
+        $tested = '7.2';
+        foreach (['woocommerce/readme.txt', 'ecommerce/README.txt', 'ecommerce/README.md'] as $name) {
             $readme = file_get_contents($root . '/targets/' . $name);
             preg_match('/Stable tag:\s+(\S+)/', $readme, $stable);
-            preg_match('/Tested up to:\s+(\S+)/', $readme, $wp);
-            $this->assertSame($version[1], $stable[1]);
-            $tested ??= $wp[1];
-            $this->assertSame($tested, $wp[1]);
+            $label = str_ends_with($name, '.md') ? '\* Tested up to WP version' : 'Tested up to';
+            preg_match('/^' . $label . ':\h+(\S+)\h*$/m', $readme, $wp);
+            $this->assertSame($version[1], $stable[1], $name);
+            $this->assertSame($tested, $wp[1] ?? null, $name);
         }
     }
 }

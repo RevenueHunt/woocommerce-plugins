@@ -23,7 +23,7 @@ single-source flow is [`README.md`](README.md) in this folder.
    - `define( 'PRQ_PLUGIN_VERSION', 'X.X.X' );`
 2. `targets/ecommerce/README.txt` (+ `README.md`) and `targets/woocommerce/readme.txt`:
    - `Stable tag: X.X.X`
-   - `Tested up to:` if WP changed (readmes only, not the PHP header)
+   - After testing a new WordPress version, update `Tested up to:` in both text readmes, `Tested up to WP version:` in the Markdown readme and the expected version in `tests/Characterization/BuildRuntimeGuardTest.php` (not the PHP header).
    - `WC tested up to:` (woo only) lives in `targets/woocommerce/target.json` `wcHeaders`
 3. `targets/<key>/changelog.txt`: **prepend** new entry at the TOP. Never remove old entries.
 

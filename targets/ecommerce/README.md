@@ -112,7 +112,7 @@ Please refer to our [FAQs page](https://revenuehunt.com/faqs/ "Frequently Asked 
 ## Technical Specifications
 
 * Requires at least WP version: 6.0  
-* Tested up to WP version: 6.8.3  
+* Tested up to WP version: 7.2
 * Requires PHP: 7.4 or above  
 * Stable tag: 3.0.0-dev  
 * License: GPLv2 or later  
