@@ -24,7 +24,7 @@ edit src/ ───► composer test ───► composer build ───► bu
 ## wp.org (eCommerce, free)
 
 ```bash
-SVN=~/Projects/RevenueHunt/woocommerce/svn-wporg
+SVN=~/Projects/RevenueHunt/v1/svn-wporg
 rsync -a --delete --exclude='.svn' build/product-recommendation-quiz-for-ecommerce/ "$SVN/trunk/"
 # screenshots live in the SVN repo-root /assets/, NOT in trunk:
 rsync -a build/product-recommendation-quiz-for-ecommerce/assets/ "$SVN/assets/"
@@ -46,15 +46,14 @@ zip -rq ~/Desktop/product-recommendation-quiz-for-woocommerce.zip product-recomm
 ```
 
 The zip's top folder **must** be named exactly `product-recommendation-quiz-for-woocommerce/`
-(`build/` already names it correctly). Push the source to its git/Keybase remote too if that
-mirror is still maintained.
+(`build/` already names it correctly).
 
 ## Notes / gotchas
 
 - `[youtube …]` bracket shortcode is required in `README.txt` for the video to render on wp.org.
 - Dev files never reach an artifact — `build.php` only assembles `src/` + `shared/` + the target's files.
 - Translations (`.pot`/`.po`/`.mo`, adding a locale, the build/CI i18n gates): see [`I18N.md`](I18N.md).
-- See the per-pipeline SOPs in this folder and `~/Projects/RevenueHunt/PLUGIN-DEPLOY.md`.
+- Quick reference, gotchas and the release end-to-end test: [`PLUGIN-DEPLOY.md`](PLUGIN-DEPLOY.md).
 
 ## Accepted Plugin Check warnings
 

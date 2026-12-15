@@ -151,10 +151,10 @@ quiz-to-embed messages stay additive only. To make every store update, raise
 Build artifacts feed the existing pipelines (they are **deploy targets**, not
 sources — never hand-edit them):
 
-- **wp.org:** `build/product-recommendation-quiz-for-ecommerce/` → `../svn-wporg/trunk/`, screenshots → `../svn-wporg/assets/`, then `svn ci` + tag.
+- **wp.org:** `build/product-recommendation-quiz-for-ecommerce/` → `../svn-wporg/trunk/` (`~/Projects/RevenueHunt/v1/svn-wporg`), screenshots → `../svn-wporg/assets/`, then `svn ci` + tag.
 - **woocommerce.com:** `build/product-recommendation-quiz-for-woocommerce/` → zip (folder named exactly the slug) → vendor dashboard.
 
-See `deploy/` and `~/Projects/RevenueHunt/PLUGIN-DEPLOY.md`.
+See `deploy/README.md` and `deploy/PLUGIN-DEPLOY.md`.
 
 ## Testing discipline
 

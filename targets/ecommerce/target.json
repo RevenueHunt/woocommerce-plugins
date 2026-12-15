@@ -11,6 +11,6 @@
   "deploy": {
     "type": "svn",
     "note": "wp.org SVN. Build output rsynced into ../svn-wporg/trunk/; screenshots into ../svn-wporg/assets/.",
-    "checkout": "../../svn-wporg"
+    "checkout": "../svn-wporg"
   }
 }
