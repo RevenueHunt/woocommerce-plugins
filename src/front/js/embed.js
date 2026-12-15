@@ -1,4 +1,4 @@
-/*! RevenueHunt embed.js commit=e1c80a4879b7c4667de8d7a7a5cf50f47f6cc531 */
+/*! RevenueHunt embed.js commit=cdb1ca38ecaff6767a95cd3d6b5a6a9d5ff11569 */
 "use strict";
 // embedjs embed.js embed js
 
