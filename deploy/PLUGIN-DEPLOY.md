@@ -26,6 +26,9 @@ single-source flow is [`README.md`](README.md) in this folder.
    - After testing a new WordPress version, update `Tested up to:` in both text readmes, `Tested up to WP version:` in the Markdown readme and the expected version in `tests/Characterization/BuildRuntimeGuardTest.php` (not the PHP header).
    - `WC tested up to:` (woo only) lives in `targets/woocommerce/target.json` `wcHeaders`
 3. `targets/<key>/changelog.txt`: **prepend** new entry at the TOP. Never remove old entries.
+4. Readmes: the `== Changelog ==` entry (same lines as `changelog.txt`, ending in a period) and,
+   when stores should know why to update, an `== Upgrade Notice ==` entry (300 characters at most).
+5. `shared/languages/*.pot`: `Project-Id-Version` (or `composer i18n:pot`). Changelog date = release day.
 
 Then `composer check`, `composer build && bash tools/verify-build.sh`.
 
@@ -60,20 +63,19 @@ After upload, on the vendor dashboard product page: the new version shows as cur
 date, and no flags or warnings (missing files, wrong folder structure, version mismatch); fix and
 re-upload if any. Processing takes a few minutes.
 
-## Release end-to-end test and update gate (written for 2.6.0)
+## 3.0.0 release: end-to-end test and update gate
 
-2.6.0 was never released on its own: its work (bundled embed.js, operator on open, update gate)
-was merged into the V3 line and ships with 3.0.0. Both listings still serve 2.5.6. The monolith
-step below is done (`task/wp-plugin-260` is on monolith `master`, `MIN_PLUGIN_VERSION` is `nil`;
-`master` also has `MIN_NEW_ADMIN_PLUGIN_VERSION = 3.0.0`). Read "2.6.0" below as the version
-being released, and re-check the gate step against the 3.0.0 release plan.
+3.0.0 carries the never-released 2.6.0 work (bundled embed.js, operator captured on open, update
+gate) and V2 mode for the new admin. Both listings serve 2.5.6. The monolith side is on `master`:
+`task/wp-plugin-260` is merged, `WoocommerceShop::MIN_PLUGIN_VERSION` is `nil` (nobody gated) and
+`MIN_NEW_ADMIN_PLUGIN_VERSION = 3.0.0` (the new admin needs 3.0.0). Before release, the
+[V2 lifecycle release gate](../tests/V2-LIFECYCLE-PROOF.md) must pass and
+`scripts/release-readiness.sh` (workspace) must show the bundled runtime current.
 
 In this order. Each step needs the one before it.
 
-1. **Deploy the monolith** with `task/wp-plugin-260` merged (oauth records the operator who opens
-   RevenueHunt; `WoocommerceShop::MIN_PLUGIN_VERSION` ships `nil`, so nobody is gated yet; the
-   hosted embed.js is unchanged, so old plugins are unaffected).
-2. **End-to-end test against production**, with the 2.6.0 build:
+1. **Monolith**: check the production monolith carries the `master` above.
+2. **End-to-end test against production**, with the 3.0.0 build:
    `tools/e2e-store.sh up 7jHv3Vz GrHLzo` (our own quizzes: custom JS, Meta pixel) prints a public
    HTTPS store with three products. In its wp-admin (password in `tools/e2e-store/.state/`):
    - Product Quiz → connect: WooCommerce authorizes, RevenueHunt opens in the frame, signed in.
@@ -82,9 +84,9 @@ In this order. Each step needs the one before it.
    - The inline quiz pages show the quizzes; the pixel page loads nothing from connect.facebook.net.
    - Keep the store up for step 4.
 3. **Upload**: wordpress.org SVN and woocommerce.com (Quick deploy, above), from `composer build`.
-4. **Once 2.6.0 is live on both listings and checked**, raise `MIN_PLUGIN_VERSION` to `"2.6.0"`
-   in the monolith and deploy: older plugins then show only "Update the plugin to continue" in
-   the admin; their storefronts keep working. Check it on the test store:
+4. **Update gate (owner's decision)**: raising `MIN_PLUGIN_VERSION` to `"3.0.0"` in the monolith
+   makes every older plugin show only "Update the plugin to continue" in the admin (storefronts
+   keep working). Only once 3.0.0 is live on both listings and checked. Check it on the test store:
    `docker compose -f tools/e2e-store/compose.yml exec -T cli wp plugin install product-recommendation-quiz-for-ecommerce --version=2.5.6 --force`,
    open Product Quiz: only the update notice, and Go to Plugins opens the Plugins page.
    Then `tools/e2e-store.sh down` and uninstall the test shop in our admin.

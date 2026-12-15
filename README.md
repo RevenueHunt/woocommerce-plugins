@@ -40,7 +40,7 @@ composer build        # build both artifacts into build/<slug>/
 php tools/build.php woocommerce   # build a single target
 ```
 
-## V2 mode (3.0.0-dev)
+## V2 mode (3.0.0)
 
 The monolith selects the mode at first connect; the `prq_v2_connection` option is
 absent for V1 stores. The monolith can switch an existing V1 store only by matching

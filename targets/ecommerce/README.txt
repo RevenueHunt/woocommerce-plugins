@@ -5,7 +5,7 @@ Tags: quiz, product recommendation, woocommerce, ecommerce, personalization
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 3.0.0-dev
+Stable tag: 3.0.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -128,10 +128,16 @@ Data is sent to RevenueHunt only as needed to provide the quiz. For details, see
 
 == Changelog ==
 
-= 2.6.0 =
+= 3.0.0 =
+* New - Works with the new RevenueHunt admin: build quizzes and store assistants on the plugin's Product Quiz page, with RevenueHunt's menu in the WordPress admin.
+* New - With the new admin, published quizzes and store assistants are kept on your site and served from it, with a RevenueHunt Assistant block for pages.
+* New - With the new admin, your WooCommerce catalogue syncs to RevenueHunt every night and on demand, through WooCommerce's scheduled actions.
+* New - With the new admin, quiz and assistant images can come from your WordPress Media Library.
+* New - Quiz pixel events (Google Analytics, Meta Pixel) wait for the visitor's marketing consent through the WP Consent API, and are not sent when the browser signals Global Privacy Control.
 * Dev - The storefront quiz script now ships with the plugin instead of loading from RevenueHunt's servers. It no longer loads Meta's Pixel script; quiz events go to the Pixel your site already loads.
 * Dev - The plugin no longer loads RevenueHunt's quiz script on WordPress admin pages.
 * Dev - The WordPress user who opens the RevenueHunt page is added as a contact when they open it, no longer in the background on other admin pages. See External services.
+* Dev - Tested up to WordPress 7.2 and WooCommerce 11.3.2.
 
 = 2.5.6 =
 * Dev - Marked the quiz block and shortcode rendering as reviewed for the security scanner; attributes are sanitized and output-escaped (no functional change).
@@ -230,6 +236,9 @@ Data is sent to RevenueHunt only as needed to provide the quiz. For details, see
 * Fix - vulnerability issue
 
 == Upgrade Notice ==
+
+= 3.0.0 =
+Required for the new RevenueHunt admin; existing quizzes keep working. The quiz script now ships with the plugin and no longer loads Meta's Pixel: quiz events reach Meta only if your site loads the Pixel itself.
 
 = 2.3.0 =
 Major refactor release with code refactoring, security improvements, and enhanced maintainability. Recommended for all users.

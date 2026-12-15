@@ -14,8 +14,11 @@ edit src/ ───► composer test ───► composer build ───► bu
 
 1. Make the change in `src/` (and/or `targets/<key>/` for distribution-specific bits).
 2. Bump version in **one** place — `src/<main>.php` `Version:` + `PRQ_PLUGIN_VERSION`
-   (both artifacts inherit it). Update each `targets/<key>/readme*` `Stable tag:`
-   and prepend a `targets/<key>/changelog.txt` entry.
+   (both artifacts inherit it), and `Project-Id-Version` in `shared/languages/*.pot`
+   (CI's pot-fresh check compares it). Update each `targets/<key>/readme*` `Stable tag:`,
+   prepend a `targets/<key>/changelog.txt` entry and the readmes' `== Changelog ==` entry,
+   and add an `== Upgrade Notice ==` entry when stores should know why to update.
+   Set the changelog date to the release day.
 3. `composer test` — suite green.
 4. `composer build && bash tools/verify-build.sh` — artifacts built, single-source proven.
 5. Smoke-test in Local (install `build/<slug>/` — quiz loads, recommendations render, cart works).
