@@ -20,6 +20,8 @@ services:
       # The public HTTPS tunnel ends at Apache over http: tell WordPress (and the plugin's HTTPS check) the truth.
       WORDPRESS_CONFIG_EXTRA: |
         if (($$_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') { $$_SERVER['HTTPS'] = 'on'; }
+        # WordPress + WooCommerce alone fill PHP's default 128M (WP-CLI product create dies at the limit).
+        define('WP_MEMORY_LIMIT', '512M');
     volumes:
       - wp:/var/www/html
       - ../../build:/plugins:ro
