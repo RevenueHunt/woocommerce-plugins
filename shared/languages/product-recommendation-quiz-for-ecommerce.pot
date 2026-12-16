@@ -407,7 +407,7 @@ msgstr ""
 msgid "The RevenueHunt server could not reach your WooCommerce REST API, or it returned an unexpected response (a security plugin, a wrong content type, or a blocked request can cause this). The quiz cannot authenticate until this is resolved."
 msgstr ""
 
-#: front/class-product-recommendation-quiz-for-ecommerce-front-embed-blocks.php:193
+#: front/class-product-recommendation-quiz-for-ecommerce-front-embed-blocks.php:205
 #: front/class-product-recommendation-quiz-for-ecommerce-v2-delivery.php:60
 #: front/blocks/embed-blocks-editor.js:224
 msgid "Take the quiz"
