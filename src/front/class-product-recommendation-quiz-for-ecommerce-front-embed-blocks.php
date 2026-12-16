@@ -110,7 +110,10 @@ class Product_Recommendation_Quiz_For_Ecommerce_Front_Embed_Blocks {
 	 * @return string Assistant mount.
 	 */
 	public function render_assistant( $attributes ) {
-		return $this->delivery instanceof Product_Recommendation_Quiz_For_Ecommerce_V2_Delivery ? $this->delivery->piece( 'assistant', $attributes ) : '';
+		// Attributes are sanitized by v2_attributes() and output-escaped in V2_Delivery::piece() (esc_attr/esc_html); semgrep cannot trace across the call, so the false positive is suppressed.
+		// phpcs:ignore Squiz.Commenting.InlineComment.InvalidEndChar -- next line is a machine-readable semgrep directive.
+		// nosemgrep: audit.php.wp.security.xss.block-attr
+		return $this->delivery instanceof Product_Recommendation_Quiz_For_Ecommerce_V2_Delivery ? $this->delivery->piece( 'assistant', self::v2_attributes( $attributes ) ) : '';
 	}
 
 	/**
@@ -124,7 +127,10 @@ class Product_Recommendation_Quiz_For_Ecommerce_Front_Embed_Blocks {
 	 */
 	public function render_auto_popup( $attributes ) {
 		if ( $this->delivery instanceof Product_Recommendation_Quiz_For_Ecommerce_V2_Delivery ) {
-			return $this->delivery->piece( 'automaticPopup', $attributes );
+			// Attributes are sanitized by v2_attributes() and output-escaped in V2_Delivery::piece() (esc_attr/esc_html); semgrep cannot trace across the call, so the false positive is suppressed.
+			// phpcs:ignore Squiz.Commenting.InlineComment.InvalidEndChar -- next line is a machine-readable semgrep directive.
+			// nosemgrep: audit.php.wp.security.xss.block-attr
+			return $this->delivery->piece( 'automaticPopup', self::v2_attributes( $attributes ) );
 		}
 		// Attributes are sanitized here and output-escaped downstream in Embed_Markers (esc_attr/absint); semgrep cannot trace across the call, so the false positive is suppressed.
 		// phpcs:ignore Squiz.Commenting.InlineComment.InvalidEndChar -- next line is a machine-readable semgrep directive.
@@ -151,7 +157,10 @@ class Product_Recommendation_Quiz_For_Ecommerce_Front_Embed_Blocks {
 	 */
 	public function render_chat_button( $attributes ) {
 		if ( $this->delivery instanceof Product_Recommendation_Quiz_For_Ecommerce_V2_Delivery ) {
-			return $this->delivery->piece( 'quizButton', $attributes );
+			// Attributes are sanitized by v2_attributes() and output-escaped in V2_Delivery::piece() (esc_attr/esc_html); semgrep cannot trace across the call, so the false positive is suppressed.
+			// phpcs:ignore Squiz.Commenting.InlineComment.InvalidEndChar -- next line is a machine-readable semgrep directive.
+			// nosemgrep: audit.php.wp.security.xss.block-attr
+			return $this->delivery->piece( 'quizButton', self::v2_attributes( $attributes ) );
 		}
 		// Attributes are sanitized here and output-escaped downstream in Embed_Markers (esc_attr/absint); semgrep cannot trace across the call, so the false positive is suppressed.
 		// phpcs:ignore Squiz.Commenting.InlineComment.InvalidEndChar -- next line is a machine-readable semgrep directive.
@@ -180,7 +189,10 @@ class Product_Recommendation_Quiz_For_Ecommerce_Front_Embed_Blocks {
 	 */
 	public function render_link_popup( $attributes ) {
 		if ( $this->delivery instanceof Product_Recommendation_Quiz_For_Ecommerce_V2_Delivery ) {
-			return $this->delivery->piece( 'link-popup', $attributes );
+			// Attributes are sanitized by v2_attributes() and output-escaped in V2_Delivery::piece() (esc_attr/esc_html); semgrep cannot trace across the call, so the false positive is suppressed.
+			// phpcs:ignore Squiz.Commenting.InlineComment.InvalidEndChar -- next line is a machine-readable semgrep directive.
+			// nosemgrep: audit.php.wp.security.xss.block-attr
+			return $this->delivery->piece( 'link-popup', self::v2_attributes( $attributes ) );
 		}
 		$code = isset( $attributes['quizId'] ) ? $attributes['quizId'] : '';
 		$href = Product_Recommendation_Quiz_For_Ecommerce_Embed_Markers::link_href( $code );
@@ -197,5 +209,24 @@ class Product_Recommendation_Quiz_For_Ecommerce_Front_Embed_Blocks {
 			esc_url( $href ),
 			esc_html( $label )
 		);
+	}
+
+	/**
+	 * Sanitize block attributes for V2 delivery: strings through sanitize_text_field(),
+	 * booleans and numbers kept, anything else dropped.
+	 *
+	 * @param mixed $attributes Block attributes.
+	 * @return array<string, mixed> Sanitized attributes.
+	 */
+	private static function v2_attributes( $attributes ) {
+		$clean = array();
+		foreach ( is_array( $attributes ) ? $attributes : array() as $key => $value ) {
+			if ( is_string( $value ) ) {
+				$clean[ $key ] = sanitize_text_field( $value );
+			} elseif ( is_bool( $value ) || is_int( $value ) || is_float( $value ) ) {
+				$clean[ $key ] = $value;
+			}
+		}
+		return $clean;
 	}
 }

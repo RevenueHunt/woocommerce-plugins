@@ -428,6 +428,11 @@ final class V2StorefrontTest extends TestCase
         $this->assertSame('<div data-prq-assistant="asst1"></div>', $blocks->render_assistant(['assistantId' => 'asst1']));
         $this->assertStringContainsString('data-prq-piece="quizButton"', $blocks->render_chat_button(['quizId' => 'abc']));
         $this->assertStringContainsString('data-prq-piece="automaticPopup"', $blocks->render_auto_popup([]));
+        // Block attributes are sanitized before V2 delivery: tags stripped, numbers kept, arrays dropped.
+        $button = $blocks->render_chat_button(['quizId' => 'abc', 'greeting' => '<script>x()</script>Hi', 'color' => ['bad']]);
+        $config = json_decode(html_entity_decode((string) preg_replace('/.*data-prq-config="([^"]*)".*/s', '$1', $button), ENT_QUOTES), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(['x()Hi', '#000000'], [$config['greeting'], $config['color']]);
+        $this->assertStringContainsString('&quot;delaySeconds&quot;:12', $blocks->render_auto_popup(['timeout' => 12.0]));
         ob_start(); $delivery->footer(); $delivery->footer(); $html = ob_get_clean();
         $this->assertSame(1, substr_count($html, 'id="prq-v2-store"'));
         $this->assertSame(1, substr_count($html, '</script>'));
