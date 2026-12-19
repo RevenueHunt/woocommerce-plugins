@@ -11,8 +11,7 @@ require_once dirname(__DIR__, 2) . '/src/includes/class-product-recommendation-q
 
 /**
  * LOW-3: deactivation must NOT destroy stored credentials — only uninstall does.
- * Destroying them on deactivate is a UX footgun AND the amplifier that re-opens
- * the HIGH-1 unauthenticated-write window on every deactivate/reactivate cycle.
+ * Destroying them on deactivate would cut the store's connection.
  */
 final class LifecycleTest extends TestCase
 {

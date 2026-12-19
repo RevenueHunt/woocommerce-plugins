@@ -393,9 +393,10 @@ final class V2ModeTest extends TestCase
         $this->assertSame(403, $error->get_error_data()['status']);
     }
 
+    #[\PHPUnit\Framework\Attributes\TestWith([null])]
     #[\PHPUnit\Framework\Attributes\TestWith(['v1'])]
     #[\PHPUnit\Framework\Attributes\TestWith(['v2'])]
-    public function test_mode_change_requires_authenticated_woocommerce_manager_without_legacy_fallthrough(string $mode): void
+    public function test_token_route_requires_authenticated_woocommerce_manager(?string $mode): void
     {
         $controller = new \Product_Recommendation_Quiz_For_Ecommerce_Rest_Set_Token_Controller();
         $request = new \WP_REST_Request(['mode' => $mode]);

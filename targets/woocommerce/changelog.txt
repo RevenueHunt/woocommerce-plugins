@@ -1,5 +1,8 @@
 *** Product Recommendation Quiz for WooCommerce ***
 
+2026-12-19 - version 3.0.1
+* Security - Hardened the connection between your store and RevenueHunt
+
 2026-12-16 - version 3.0.0
 * New - Works with the new RevenueHunt admin: build quizzes and store assistants on the plugin's Product Quiz page, with RevenueHunt's menu in the WordPress admin
 * New - With the new admin, published quizzes and store assistants are kept on your site and served from it, with a RevenueHunt Assistant block for pages

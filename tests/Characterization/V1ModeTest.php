@@ -64,7 +64,7 @@ final class V1ModeTest extends TestCase
         $this->assertSame('<div class="wrap"> <img src="https://example.com/plugin/admin/img/revenuehunt-logo.png" width="24" height="24" alt="RevenueHunt" /> <p class="fright h-24 mtop-0 prq-author"> Product Recommendation Quiz for eCommerce <span class="fright"> by <a href="https://revenuehunt.com/" target="_blank" rel="noopener noreferrer">RevenueHunt</a> </span> </p> <iframe title="Product Recommendation Quiz for eCommerce" src="https://admin.revenuehunt.com/oauth?token=old-token" name="app-iframe" context="Main" class="prq-iframe"></iframe> </div>', $html);
     }
 
-    public function test_only_original_rest_routes_registered(): void
+    public function test_only_the_authenticated_rest_route_is_registered(): void
     {
         $routes = [];
         Functions\when('register_rest_route')->alias(function ($namespace, $path, $args) use (&$routes) {
@@ -73,12 +73,11 @@ final class V1ModeTest extends TestCase
         (new \Product_Recommendation_Quiz_For_Ecommerce_Rest_Set_Token_Controller())->register_routes();
         $this->assertSame([
             ['wc/v3', 'prq_set_token', 'POST', 'handle', 'check_woocommerce_permission'],
-            ['prq/v1', 'settoken', 'POST', 'handle', 'verify_signature'],
         ], $routes);
         // If present in a future plugin, the mode registrar must add nothing in V1.
         if (class_exists('Product_Recommendation_Quiz_For_Ecommerce_V2')) {
             (new \Product_Recommendation_Quiz_For_Ecommerce_V2())->register_routes();
-            $this->assertCount(2, $routes);
+            $this->assertCount(1, $routes);
         }
     }
 }

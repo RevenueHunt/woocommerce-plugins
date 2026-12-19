@@ -9,12 +9,8 @@ use WP_Error;
 use WP_REST_Request;
 
 /**
- * Characterization tests for the token-intake path at v2.3.8.
- *
- * These pin the CURRENT behavior — including the documented security gaps
- * (HIGH-1 HMAC skip, MED-1 XFF keying, MED-2 replay window). They are the
- * red→green baseline: the Tier-1 security fixes will invert the asserts marked
- * "SECURITY BASELINE" below.
+ * Characterization tests for the token-intake path: rate limiting and input
+ * validation.
  */
 final class TokenIntakeTest extends TestCase
 {
@@ -115,85 +111,6 @@ final class TokenIntakeTest extends TestCase
         (new Controller())->check_rate_limit();
 
         $this->assertSame('prq_rate_' . md5('198.51.100.9'), $captured);
-    }
-
-    /* ---------- prq_verify_signature ---------- */
-
-    public function test_verify_signature_requires_core_params(): void
-    {
-        Functions\when('get_option')->justReturn('secret');
-        $req = new WP_REST_Request(['signature' => 'x']); // missing shop_hashid + token
-        $this->assertFalse((new Controller())->verify_signature($req));
-    }
-
-    public function test_verify_signature_skips_verification_when_no_api_key(): void
-    {
-        // SECURITY BASELINE (HIGH-1): with no stored api_key, ANY non-empty
-        // signature/hashid/token tuple is accepted unauthenticated.
-        Functions\when('get_option')->justReturn(false); // rh_api_key empty
-        $req = new WP_REST_Request([
-            'signature'   => 'anything',
-            'shop_hashid' => 'attacker',
-            'token'       => 'attackertoken',
-        ]);
-        $this->assertTrue((new Controller())->verify_signature($req));
-    }
-
-    public function test_verify_signature_accepts_valid_hmac(): void
-    {
-        $apiKey = 'shared-secret';
-        Functions\when('get_option')->justReturn($apiKey);
-        $sig = $this->sign('shop1', 'tok1', $apiKey);
-
-        $req = new WP_REST_Request([
-            'signature'   => $sig,
-            'shop_hashid' => 'shop1',
-            'token'       => 'tok1',
-        ]);
-        $this->assertTrue((new Controller())->verify_signature($req));
-    }
-
-    public function test_verify_signature_rejects_bad_hmac(): void
-    {
-        Functions\when('get_option')->justReturn('shared-secret');
-        $req = new WP_REST_Request([
-            'signature'   => base64_encode('not-the-right-mac'),
-            'shop_hashid' => 'shop1',
-            'token'       => 'tok1',
-        ]);
-        $this->assertFalse((new Controller())->verify_signature($req));
-    }
-
-    public function test_verify_signature_replays_when_timestamp_omitted(): void
-    {
-        // SECURITY BASELINE (MED-2): with no timestamp the freshness window is
-        // never enforced, so a captured tuple replays indefinitely.
-        $apiKey = 'shared-secret';
-        Functions\when('get_option')->justReturn($apiKey);
-        $sig = $this->sign('shop1', 'tok1', $apiKey); // signed WITHOUT timestamp
-
-        $req = new WP_REST_Request([
-            'signature'   => $sig,
-            'shop_hashid' => 'shop1',
-            'token'       => 'tok1',
-        ]);
-        $this->assertTrue((new Controller())->verify_signature($req));
-    }
-
-    public function test_verify_signature_rejects_expired_timestamp(): void
-    {
-        $apiKey = 'shared-secret';
-        Functions\when('get_option')->justReturn($apiKey);
-        $oldTs = (string) (time() - 10_000);
-        $sig   = $this->sign('shop1', 'tok1', $apiKey, $oldTs);
-
-        $req = new WP_REST_Request([
-            'signature'   => $sig,
-            'shop_hashid' => 'shop1',
-            'token'       => 'tok1',
-            'timestamp'   => $oldTs,
-        ]);
-        $this->assertFalse((new Controller())->verify_signature($req));
     }
 
     /* ---------- LOW-4: credential format validation ---------- */

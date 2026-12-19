@@ -1,13 +1,12 @@
 <?php
 /**
- * REST controller for the token-intake endpoints.
+ * REST controller for the token-intake endpoint.
  *
- * Owns both routes the RevenueHunt platform calls to provision a store's
- * credentials — the authenticated WooCommerce route (wc/v3/prq_set_token) and
- * the signed route (prq/v1/settoken) — together with their permission
- * callbacks, per-IP rate limiting, input validation, and HMAC verification.
+ * Owns the authenticated WooCommerce route (wc/v3/prq_set_token) the RevenueHunt
+ * platform calls to provision a store's credentials, together with its permission
+ * callback, per-IP rate limiting and input validation.
  *
- * The wire contract (routes, params, option keys, signature format) is part of
+ * The wire contract (route, params, option keys) is part of
  * the V1 connection protocol the monolith depends on and is preserved exactly.
  *
  * @link       https://revenuehunt.com/
@@ -23,7 +22,7 @@ if ( ! defined( 'WPINC' ) ) {
 }
 
 /**
- * Registers and handles the prq_set_token / settoken REST endpoints.
+ * Registers and handles the prq_set_token REST endpoint.
  *
  * @package    Product_Recommendation_Quiz_For_Ecommerce
  * @subpackage Product_Recommendation_Quiz_For_Ecommerce/rest
@@ -31,7 +30,7 @@ if ( ! defined( 'WPINC' ) ) {
 class Product_Recommendation_Quiz_For_Ecommerce_Rest_Set_Token_Controller {
 
 	/**
-	 * Register both token-intake REST routes.
+	 * Register the token-intake REST route.
 	 *
 	 * Hooked on rest_api_init.
 	 *
@@ -48,56 +47,22 @@ class Product_Recommendation_Quiz_For_Ecommerce_Rest_Set_Token_Controller {
 				'permission_callback' => array( $this, 'check_woocommerce_permission' ),
 			)
 		);
-
-		register_rest_route(
-			'prq/v1',
-			'settoken',
-			array(
-				'methods'             => 'POST',
-				'callback'            => array( $this, 'handle' ),
-				'permission_callback' => array( $this, 'verify_signature' ),
-			)
-		);
 	}
 
 	/**
-	 * Check WooCommerce API authentication for REST endpoint.
+	 * Allow only an authenticated user who can manage WooCommerce.
+	 *
+	 * WordPress/WooCommerce REST authentication has already established the user and checked the key's permissions.
 	 *
 	 * @since 1.0.0
-	 * @param WP_REST_Request $request The REST API request object.
-	 * @return bool|WP_Error True if authenticated, otherwise false or an error.
+	 * @return true|WP_Error True if allowed, otherwise an error.
 	 */
-	public function check_woocommerce_permission( $request ) {
-		// WooCommerce/WordPress REST authentication has already established the user.
-		// Mode changes must never fall through to the legacy authentication below.
-		if ( in_array( $request->get_param( 'mode' ), array( 'v1', 'v2' ), true ) ) {
-			// phpcs:ignore WordPress.WP.Capabilities.Unknown -- Native WooCommerce capability.
-			if ( get_current_user_id() > 0 && current_user_can( 'manage_woocommerce' ) ) {
-				return true;
-			}
-			return new WP_Error( 'prq_woocommerce_authorize_required', __( "Please connect from WooCommerce's authorize screen.", 'product-recommendation-quiz-for-ecommerce' ), array( 'status' => 403 ) );
-		}
-		// Ensure WooCommerce is available.
-		if ( ! class_exists( 'WC_REST_Authentication' ) ) {
-			return false;
-		}
-
-		$auth = new WC_REST_Authentication();
-		// Note we are not trying to authenticate a specific user, so we need to pass false to the function.
-		$result  = $auth->authenticate( false );
-		$user_id = $result instanceof WP_User ? $result->ID : $result;
-
-		// WooCommerce can return a string from wpdb. Reject malformed or overflowing IDs.
-		if ( is_string( $user_id ) ) {
-			$digits  = ltrim( $user_id, '0' );
-			$user_id = (int) $digits;
-			if ( (string) $user_id !== $digits ) {
-				return false;
-			}
-		}
-
+	public function check_woocommerce_permission() {
 		// phpcs:ignore WordPress.WP.Capabilities.Unknown -- Native WooCommerce capability.
-		return is_int( $user_id ) && $user_id > 0 && user_can( $user_id, 'manage_woocommerce' );
+		if ( get_current_user_id() > 0 && current_user_can( 'manage_woocommerce' ) ) {
+			return true;
+		}
+		return new WP_Error( 'prq_woocommerce_authorize_required', __( "Please connect from WooCommerce's authorize screen.", 'product-recommendation-quiz-for-ecommerce' ), array( 'status' => 403 ) );
 	}
 
 	/**
@@ -258,59 +223,5 @@ class Product_Recommendation_Quiz_For_Ecommerce_Rest_Set_Token_Controller {
 		}
 
 		return rest_ensure_response( get_option( PRQ_OPTION_SHOP_HASHID ) );
-	}
-
-	/**
-	 * Verify HMAC signature for secondary REST endpoint.
-	 *
-	 * This endpoint is called by the RevenueHunt platform to set tokens.
-	 * Validates the HMAC signature to ensure the request is authentic.
-	 *
-	 * @since 2.2.15
-	 * @param WP_REST_Request $request The REST API request object.
-	 * @return bool True if signature is valid, false otherwise.
-	 */
-	public function verify_signature( $request ) {
-		$signature   = sanitize_text_field( $request->get_param( 'signature' ) );
-		$shop_hashid = sanitize_text_field( $request->get_param( 'shop_hashid' ) );
-		$token       = sanitize_text_field( $request->get_param( 'token' ) );
-		$timestamp   = sanitize_text_field( $request->get_param( 'timestamp' ) );
-
-		// All parameters must be present.
-		if ( empty( $signature ) || empty( $shop_hashid ) || empty( $token ) ) {
-			return false;
-		}
-
-		// If timestamp provided, check it's not too old (5 minute window).
-		if ( ! empty( $timestamp ) ) {
-			$request_time = absint( $timestamp );
-			$current_time = time();
-			if ( abs( $current_time - $request_time ) > 300 ) {
-				return false;
-			}
-		}
-
-		// If we have an existing API key, verify the signature.
-		// NOTE: On first-time setup, API key doesn't exist yet, so signature
-		// verification is skipped. This is intentional - the initial credentials
-		// come from RevenueHunt's server during the OAuth flow. Once credentials
-		// are set, handle() only allows updates if current values are empty,
-		// so the window for exploitation is minimal.
-		$api_key = get_option( PRQ_OPTION_API_KEY );
-		if ( $api_key ) {
-			// Reconstruct the data that should have been signed.
-			$data = sprintf( 'hashid=%s&token=%s', $shop_hashid, $token );
-			if ( ! empty( $timestamp ) ) {
-				$data .= '&timestamp=' . $timestamp;
-			}
-			$expected_signature = base64_encode( hash_hmac( 'sha256', $data, $api_key, true ) );
-
-			// Use hash_equals for timing-safe comparison.
-			if ( ! hash_equals( $expected_signature, $signature ) ) {
-				return false;
-			}
-		}
-
-		return true;
 	}
 }

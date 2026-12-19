@@ -37,7 +37,6 @@
 <violation file="src/product-recommendation-quiz-for-ecommerce.php" sniff="Squiz.Commenting.FileComment.SpacingAfterComment" signature="1dbac8f5d732299c82600291fb6bbf7dcd648bf1"/>
 <violation file="src/product-recommendation-quiz-for-ecommerce.php" sniff="Squiz.Commenting.FileComment.SpacingAfterOpen" signature="9166a7b7093b6ef318e436c6b16866e360ab4381"/>
 <violation file="src/rest/class-product-recommendation-quiz-for-ecommerce-rest-set-token-controller.php" sniff="Generic.CodeAnalysis.UnusedFunctionParameter.Found" signature="9b35120486b700fc1eb05dfa716b446c5a90ffce"/>
-<violation file="src/rest/class-product-recommendation-quiz-for-ecommerce-rest-set-token-controller.php" sniff="WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode" signature="c3a2202c581961657a546ec295afaadd20e3c08a"/>
 <violation file="src/rest/index.php" sniff="Squiz.Commenting.FileComment.WrongStyle" signature="eb222e35589876306a5d3f28aefdba7a61777af3"/>
 <violation file="src/rest/index.php" sniff="Squiz.Commenting.InlineComment.InvalidEndChar" signature="eb222e35589876306a5d3f28aefdba7a61777af3"/>
 <violation file="src/uninstall.php" sniff="Squiz.Commenting.FileComment.SpacingAfterOpen" signature="9166a7b7093b6ef318e436c6b16866e360ab4381"/>

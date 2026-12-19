@@ -28,14 +28,4 @@ abstract class TestCase extends PHPUnitTestCase
         unset($_SERVER['HTTP_X_FORWARDED_FOR'], $_SERVER['REMOTE_ADDR']);
         parent::tearDown();
     }
-
-    /** Build the HMAC signature exactly as the RevenueHunt server is expected to. */
-    protected function sign(string $shopHashid, string $token, string $apiKey, ?string $timestamp = null): string
-    {
-        $data = sprintf('hashid=%s&token=%s', $shopHashid, $token);
-        if ($timestamp !== null && $timestamp !== '') {
-            $data .= '&timestamp=' . $timestamp;
-        }
-        return base64_encode(hash_hmac('sha256', $data, $apiKey, true));
-    }
 }

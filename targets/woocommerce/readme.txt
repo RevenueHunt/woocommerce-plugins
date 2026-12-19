@@ -5,7 +5,7 @@ Tags: quiz, product recommendation, woocommerce, sales automation, ecommerce
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 3.0.0
+Stable tag: 3.0.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -129,6 +129,9 @@ Data is sent to RevenueHunt only as needed to provide the quiz. For details, see
 
 == Changelog ==
 
+= 3.0.1 =
+* Security - Hardened the connection between your store and RevenueHunt.
+
 = 3.0.0 =
 * New - Works with the new RevenueHunt admin: build quizzes and store assistants on the plugin's Product Quiz page, with RevenueHunt's menu in the WordPress admin.
 * New - With the new admin, published quizzes and store assistants are kept on your site and served from it, with a RevenueHunt Assistant block for pages.
@@ -197,6 +200,9 @@ Data is sent to RevenueHunt only as needed to provide the quiz. For details, see
 * Initial release
 
 == Upgrade Notice ==
+
+= 3.0.1 =
+Security update, recommended for all stores. Updating from 2.x: existing quizzes keep working, but the plugin no longer loads Meta's Pixel, so quiz events reach Meta only if your site loads the Pixel itself.
 
 = 3.0.0 =
 Required for the new RevenueHunt admin; existing quizzes keep working. The quiz script now ships with the plugin and no longer loads Meta's Pixel: quiz events reach Meta only if your site loads the Pixel itself.
