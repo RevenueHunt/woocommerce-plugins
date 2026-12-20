@@ -108,6 +108,8 @@ class Product_Recommendation_Quiz_For_Ecommerce_Admin_Oauth_Url_Builder {
 			'timezone'       => get_option( 'gmt_offset' ),
 			'currency'       => function_exists( 'get_woocommerce_currency' ) ? get_woocommerce_currency() : '',
 			'symbol'         => function_exists( 'get_woocommerce_currency_symbol' ) ? html_entity_decode( get_woocommerce_currency_symbol(), ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ) : '',
+			// Unsigned: a staging, development or local copy only keeps RevenueHunt from moving the live store here.
+			'environment'    => wp_get_environment_type(),
 			'hmac'           => $hmac,
 		);
 

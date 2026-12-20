@@ -90,6 +90,7 @@ final class OauthUrlBuilderTest extends TestCase
             return $key === 'first_name' ? 'José' : 'Müller';
         });
         Functions\when('get_user_locale')->justReturn('es_ES');
+        Functions\when('wp_get_environment_type')->justReturn('staging');
 
         $url   = $this->builder()->prquiz_get_oauth_url();
         $parts = wp_parse_str_compat(parse_url($url, PHP_URL_QUERY));
@@ -105,6 +106,8 @@ final class OauthUrlBuilderTest extends TestCase
         $this->assertSame('US', $parts['country']);
         $this->assertSame('en', $parts['locale']);
         $this->assertSame('USD', $parts['currency']);
+        // Outside the signature: it only keeps RevenueHunt from moving the live store to a copy's domain.
+        $this->assertSame('staging', $parts['environment']);
 
         // The admin who opens RevenueHunt, signed separately (the monolith's operator_capture payload).
         $this->assertSame(
