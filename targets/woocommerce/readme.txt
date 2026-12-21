@@ -131,7 +131,7 @@ Data is sent to RevenueHunt only as needed to provide the quiz. For details, see
 
 = 3.0.1 =
 * Security - Hardened the connection between your store and RevenueHunt.
-* Fix - A staging or development copy of your site no longer takes over your live store's RevenueHunt connection.
+* Fix - A copy of your site that WordPress marks as staging, development or local (WP_ENVIRONMENT_TYPE) no longer takes over your live store's RevenueHunt connection.
 
 = 3.0.0 =
 * New - Works with the new RevenueHunt admin: build quizzes and store assistants on the plugin's Product Quiz page, with RevenueHunt's menu in the WordPress admin.
