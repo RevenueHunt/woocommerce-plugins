@@ -396,14 +396,18 @@ final class V2ModeTest extends TestCase
     #[\PHPUnit\Framework\Attributes\TestWith([null])]
     #[\PHPUnit\Framework\Attributes\TestWith(['v1'])]
     #[\PHPUnit\Framework\Attributes\TestWith(['v2'])]
-    public function test_token_route_requires_authenticated_woocommerce_manager(?string $mode): void
+    public function test_token_route_requires_site_administrator(?string $mode): void
     {
         $controller = new \Product_Recommendation_Quiz_For_Ecommerce_Rest_Set_Token_Controller();
         $request = new \WP_REST_Request(['mode' => $mode]);
         Functions\when('get_current_user_id')->justReturn(7);
-        Functions\when('current_user_can')->alias(fn($cap) => $cap === 'manage_woocommerce');
+        Functions\when('current_user_can')->alias(fn($cap) => $cap === 'manage_options');
         $this->assertTrue($controller->check_woocommerce_permission($request));
+        // A Shop Manager holds manage_woocommerce but not manage_options, and is refused.
+        Functions\when('current_user_can')->alias(fn($cap) => $cap === 'manage_woocommerce');
+        $this->assertSame('prq_woocommerce_authorize_required', $controller->check_woocommerce_permission($request)->get_error_code());
         Functions\when('get_current_user_id')->justReturn(0);
+        Functions\when('current_user_can')->justReturn(true);
         $this->assertSame('prq_woocommerce_authorize_required', $controller->check_woocommerce_permission($request)->get_error_code());
         Functions\when('get_current_user_id')->justReturn(7);
         Functions\when('current_user_can')->justReturn(false);

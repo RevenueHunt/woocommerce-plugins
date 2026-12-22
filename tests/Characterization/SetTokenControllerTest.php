@@ -18,6 +18,39 @@ final class SetTokenControllerTest extends TestCase
         return new Controller();
     }
 
+    /* ---------- check_woocommerce_permission(): administrator-only gate ---------- */
+
+    public function test_permission_granted_for_administrator(): void
+    {
+        Functions\when('get_current_user_id')->justReturn(7);
+        Functions\when('current_user_can')->alias(fn($cap) => $cap === 'manage_options');
+
+        $this->assertTrue($this->controller()->check_woocommerce_permission());
+    }
+
+    public function test_permission_denied_for_shop_manager(): void
+    {
+        // A Shop Manager holds manage_woocommerce but not manage_options.
+        Functions\when('get_current_user_id')->justReturn(7);
+        Functions\when('current_user_can')->alias(fn($cap) => $cap === 'manage_woocommerce');
+
+        $result = $this->controller()->check_woocommerce_permission();
+
+        $this->assertInstanceOf(\WP_Error::class, $result);
+        $this->assertSame(403, $result->get_error_data()['status']);
+    }
+
+    public function test_permission_denied_when_logged_out(): void
+    {
+        Functions\when('get_current_user_id')->justReturn(0);
+        Functions\when('current_user_can')->justReturn(true);
+
+        $result = $this->controller()->check_woocommerce_permission();
+
+        $this->assertInstanceOf(\WP_Error::class, $result);
+        $this->assertSame(403, $result->get_error_data()['status']);
+    }
+
     /* ---------- handle(): only-set-if-empty option contract ---------- */
 
     public function test_handle_writes_credentials_when_absent(): void

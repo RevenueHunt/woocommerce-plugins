@@ -50,16 +50,18 @@ class Product_Recommendation_Quiz_For_Ecommerce_Rest_Set_Token_Controller {
 	}
 
 	/**
-	 * Allow only an authenticated user who can manage WooCommerce.
+	 * Allow only an authenticated site administrator.
 	 *
-	 * WordPress/WooCommerce REST authentication has already established the user and checked the key's permissions.
+	 * This route selects and replaces the store's RevenueHunt connection, so it requires
+	 * the same capability as the admin screen that connection drives (`manage_options`),
+	 * not the broader `manage_woocommerce` that staff roles such as Shop Manager also hold.
+	 * The authorize handshake is always started from that administrator-only screen.
 	 *
 	 * @since 1.0.0
 	 * @return true|WP_Error True if allowed, otherwise an error.
 	 */
 	public function check_woocommerce_permission() {
-		// phpcs:ignore WordPress.WP.Capabilities.Unknown -- Native WooCommerce capability.
-		if ( get_current_user_id() > 0 && current_user_can( 'manage_woocommerce' ) ) {
+		if ( get_current_user_id() > 0 && current_user_can( 'manage_options' ) ) {
 			return true;
 		}
 		return new WP_Error( 'prq_woocommerce_authorize_required', __( "Please connect from WooCommerce's authorize screen.", 'product-recommendation-quiz-for-ecommerce' ), array( 'status' => 403 ) );
