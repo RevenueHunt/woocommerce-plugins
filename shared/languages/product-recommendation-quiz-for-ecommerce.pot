@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-03T08:34:32+00:00\n"
-"Project-Id-Version: Product Recommendation Quiz for eCommerce 3.0.1\n"
+"POT-Creation-Date: 2026-12-22T12:48:34+00:00\n"
+"Project-Id-Version: Product Recommendation Quiz for eCommerce 3.0.2\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/product-recommendation-quiz-for-ecommerce\n"
 "X-Domain: product-recommendation-quiz-for-ecommerce\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -490,19 +490,19 @@ msgstr ""
 
 #: includes/class-product-recommendation-quiz-for-ecommerce-v2.php:61
 #: includes/class-product-recommendation-quiz-for-ecommerce-v2.php:122
-#: rest/class-product-recommendation-quiz-for-ecommerce-rest-set-token-controller.php:65
+#: rest/class-product-recommendation-quiz-for-ecommerce-rest-set-token-controller.php:67
 msgid "Please connect from WooCommerce's authorize screen."
 msgstr ""
 
-#: rest/class-product-recommendation-quiz-for-ecommerce-rest-set-token-controller.php:150
+#: rest/class-product-recommendation-quiz-for-ecommerce-rest-set-token-controller.php:152
 msgid "Too many requests. Please try again later."
 msgstr ""
 
-#: rest/class-product-recommendation-quiz-for-ecommerce-rest-set-token-controller.php:190
+#: rest/class-product-recommendation-quiz-for-ecommerce-rest-set-token-controller.php:192
 msgid "Invalid shop hashid format. Only alphanumeric characters are allowed."
 msgstr ""
 
-#: rest/class-product-recommendation-quiz-for-ecommerce-rest-set-token-controller.php:199
+#: rest/class-product-recommendation-quiz-for-ecommerce-rest-set-token-controller.php:201
 msgid "Invalid api_key format."
 msgstr ""
 
