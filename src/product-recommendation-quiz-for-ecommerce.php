@@ -50,6 +50,14 @@ define( 'PRQ_OPTION_DOMAIN', 'rh_domain' );
 define( 'PRQ_OPTION_TOKEN', 'rh_token' );
 
 /**
+ * The capability that administers the plugin: its screens and the connection token route.
+ * Not `manage_woocommerce`, which staff roles such as Shop Manager also hold.
+ *
+ * @since 3.0.2
+ */
+define( 'PRQ_ADMIN_CAPABILITY', 'manage_options' );
+
+/**
  * Self-contained class autoloader (replaces the manual require_once chains).
  */
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-product-recommendation-quiz-for-ecommerce-autoloader.php';

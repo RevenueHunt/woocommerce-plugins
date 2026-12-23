@@ -60,7 +60,7 @@ class Product_Recommendation_Quiz_For_Ecommerce_Admin_Embeds_Page {
 			self::PARENT_SLUG,
 			__( 'Display', 'product-recommendation-quiz-for-ecommerce' ),
 			__( 'Display', 'product-recommendation-quiz-for-ecommerce' ),
-			'manage_options',
+			PRQ_ADMIN_CAPABILITY,
 			self::MENU_SLUG,
 			array( $this, 'render' )
 		);
@@ -97,7 +97,7 @@ class Product_Recommendation_Quiz_For_Ecommerce_Admin_Embeds_Page {
 	 * @return void
 	 */
 	public function render() {
-		if ( ! current_user_can( 'manage_options' ) ) {
+		if ( ! current_user_can( PRQ_ADMIN_CAPABILITY ) ) {
 			wp_die(
 				esc_html__( 'You do not have sufficient permissions to access this page.', 'product-recommendation-quiz-for-ecommerce' ),
 				esc_html__( 'Permission Denied', 'product-recommendation-quiz-for-ecommerce' ),

@@ -49,7 +49,8 @@ webhooks, retaining the V1 options, published V2 content and picked metafields.
 The shared wire specification is [CONTRACT.md](../../v2/docs/woocommerce/CONTRACT.md).
 
 V2 provisioning uses the WooCommerce-authenticated `wc/v3/prq_set_token` route and
-requires a user with `manage_woocommerce`. V1 uses the same route. The admin iframe
+requires a store administrator (`manage_options`, `PRQ_ADMIN_CAPABILITY`), not a Shop
+Manager's `manage_woocommerce`. V1 uses the same route. The admin iframe
 receives a server-minted, 60-second HS256 launch token.
 
 V2 WordPress submenus come from the public `<admin_url>/api/admin-nav` endpoint,

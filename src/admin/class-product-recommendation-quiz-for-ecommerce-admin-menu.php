@@ -108,7 +108,7 @@ class Product_Recommendation_Quiz_For_Ecommerce_Admin_Menu {
 		add_menu_page(
 			__( 'Product Recommendation Quiz', 'product-recommendation-quiz-for-ecommerce' ),
 			__( 'Product Quiz', 'product-recommendation-quiz-for-ecommerce' ),
-			'manage_options',
+			PRQ_ADMIN_CAPABILITY,
 			'prqfw',
 			array( $this->admin_page, 'prquiz_options' ),
 			'dashicons-format-chat',
@@ -119,7 +119,7 @@ class Product_Recommendation_Quiz_For_Ecommerce_Admin_Menu {
 				'prqfw',
 				esc_html( $item['label'] ),
 				esc_html( $item['label'] ),
-				'manage_options',
+				PRQ_ADMIN_CAPABILITY,
 				Product_Recommendation_Quiz_For_Ecommerce_V2_Admin_Nav::menu_slug( $item['path'] ),
 				array( $this->admin_page, 'prquiz_options' )
 			);

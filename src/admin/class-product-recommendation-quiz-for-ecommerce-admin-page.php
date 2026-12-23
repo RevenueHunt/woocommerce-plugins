@@ -164,7 +164,7 @@ class Product_Recommendation_Quiz_For_Ecommerce_Admin_Page {
 	 */
 	public function prquiz_options() {
 		// Verify user has permission to access this page.
-		if ( ! current_user_can( 'manage_options' ) ) {
+		if ( ! current_user_can( PRQ_ADMIN_CAPABILITY ) ) {
 			wp_die(
 				esc_html__( 'You do not have sufficient permissions to access this page.', 'product-recommendation-quiz-for-ecommerce' ),
 				esc_html__( 'Permission Denied', 'product-recommendation-quiz-for-ecommerce' ),

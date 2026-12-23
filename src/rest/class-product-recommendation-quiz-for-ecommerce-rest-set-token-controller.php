@@ -61,7 +61,7 @@ class Product_Recommendation_Quiz_For_Ecommerce_Rest_Set_Token_Controller {
 	 * @return true|WP_Error True if allowed, otherwise an error.
 	 */
 	public function check_woocommerce_permission() {
-		if ( get_current_user_id() > 0 && current_user_can( 'manage_options' ) ) {
+		if ( get_current_user_id() > 0 && current_user_can( PRQ_ADMIN_CAPABILITY ) ) {
 			return true;
 		}
 		return new WP_Error( 'prq_woocommerce_authorize_required', __( "Please connect from WooCommerce's authorize screen.", 'product-recommendation-quiz-for-ecommerce' ), array( 'status' => 403 ) );
