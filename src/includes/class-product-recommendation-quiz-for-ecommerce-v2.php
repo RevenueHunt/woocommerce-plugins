@@ -17,6 +17,9 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2 {
 	/** Autoloaded: 1 while V1 is held, 'ended' after the first push. */
 	const V1_STOREFRONT = 'prq_v1_storefront';
 
+	/** Set by a reactivation until the order webhooks it paused run again. */
+	const REACTIVATED = 'prq_v2_reactivated';
+
 	/**
 	 * Read the connection selected by the monolith, never infer it from a domain.
 	 *
@@ -69,26 +72,50 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2 {
 	 * two IDs would be stored, so nothing could remove the others.
 	 *
 	 * @param callable $change Change the connection and its webhooks.
+	 * @param int      $seconds Longest wait. Five: the monolith stops waiting for the whole request after ten.
 	 * @return true|WP_Error Result, or a 503 when another change is still running.
 	 */
-	private static function one_at_a_time( $change ) {
+	public static function one_at_a_time( $change, $seconds = 5 ) {
+		return self::exclusively(
+			self::OPTION,
+			$seconds,
+			new WP_Error( 'prq_connection_busy', 'Another connection change is running; try again.', array( 'status' => 503 ) ),
+			function () use ( $change ) {
+				// The change that just finished may be newer than the options this request read at boot.
+				foreach ( array( 'alloptions', PRQ_OPTION_SHOP_HASHID, PRQ_OPTION_API_KEY ) as $key ) {
+					wp_cache_delete( $key, 'options' );
+				}
+				self::connection( true );
+				return $change();
+			}
+		);
+	}
+
+	/**
+	 * Run a change under a database lock of this store only: MySQL shares lock names across the whole server.
+	 *
+	 * @param string   $lock Lock name.
+	 * @param int      $seconds Longest wait for another holder.
+	 * @param WP_Error $busy Result when the wait runs out.
+	 * @param callable $change Work to run while holding the lock.
+	 * @return mixed The change's result, or $busy.
+	 */
+	public static function exclusively( $lock, $seconds, $busy, $change ) {
 		global $wpdb;
-		// Five seconds: the monolith stops waiting for the whole request after ten.
+		// @phpstan-ignore constant.notFound (wp-config.php)
+		$name = $lock . '_' . substr( md5( DB_NAME . $wpdb->prefix ), 0, 12 );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Connection-scoped mutex, not a cacheable data query.
-		$locked = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', self::OPTION ) );
-		// Null means a database without named locks: connect as before.
+		$locked = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', $name, $seconds ) );
+		// Null means a database without named locks: run without one.
 		if ( '0' === (string) $locked ) {
-			return new WP_Error( 'prq_connection_busy', 'Another connection change is running; try again.', array( 'status' => 503 ) );
+			return $busy;
 		}
 		try {
-			// The change that just finished may be newer than the options this request read at boot.
-			wp_cache_delete( 'alloptions', 'options' );
-			self::connection( true );
 			return $change();
 		} finally {
 			if ( null !== $locked ) {
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Always release the mutex, including failed changes.
-				$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', self::OPTION ) );
+				$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $name ) );
 			}
 		}
 	}
@@ -126,13 +153,23 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2 {
 			}
 			$connection[ $key ] = untrailingslashit( $connection[ $key ] );
 		}
+		// Before the connection: a request that dies between the two must not blank the V1 storefront.
+		if ( $hashid && ! $current && false === get_option( self::V1_STOREFRONT ) &&
+			! get_option( Product_Recommendation_Quiz_For_Ecommerce_V2_Storefront::QUIZZES ) &&
+			! get_option( Product_Recommendation_Quiz_For_Ecommerce_V2_Storefront::ASSISTANTS ) ) {
+			add_option( self::V1_STOREFRONT, 1, '', true );
+		}
 		$orders = new Product_Recommendation_Quiz_For_Ecommerce_V2_Orders();
 		if ( $current ) {
-			$orders->set_webhook_status( 'delete' );
+			// The old webhooks stay recorded, and running, until the new connection is stored.
+			if ( isset( $current['webhook_ids'] ) ) {
+				$connection['webhook_ids'] = $current['webhook_ids'];
+			}
 			// update_option also returns false for identical values (a retry before webhook IDs were stored).
 			if ( ! update_option( self::OPTION, $connection, false ) && $current !== $connection ) {
 				return new WP_Error( 'prq_connection_update_failed', 'Could not update the V2 connection.', array( 'status' => 500 ) );
 			}
+			$orders->set_webhook_status( 'delete' );
 		} elseif ( ! add_option( self::OPTION, $connection, '', false ) ) {
 			// A concurrent connect may have won the insert; distinguish it from a failed write.
 			$current = self::connection( true );
@@ -144,11 +181,6 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2 {
 			if ( ! empty( $current['webhook_ids'] ) ) {
 				return true;
 			}
-		}
-		if ( $hashid && ! $current && false === get_option( self::V1_STOREFRONT ) &&
-			! get_option( Product_Recommendation_Quiz_For_Ecommerce_V2_Storefront::QUIZZES ) &&
-			! get_option( Product_Recommendation_Quiz_For_Ecommerce_V2_Storefront::ASSISTANTS ) ) {
-			add_option( self::V1_STOREFRONT, 1, '', true );
 		}
 		$orders->create_webhooks();
 		return true;
@@ -183,7 +215,7 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2 {
 			return new WP_Error( 'prq_shop_mismatch', 'Shop does not match the existing connection.', array( 'status' => 403 ) );
 		}
 		if ( self::connection() ) {
-			self::deactivate();
+			self::stop();
 			$orders = new Product_Recommendation_Quiz_For_Ecommerce_V2_Orders();
 			$orders->set_webhook_status( 'delete' );
 			if ( ! delete_option( self::OPTION ) ) {
@@ -201,16 +233,51 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2 {
 		if ( ! self::connection() ) {
 			return;
 		}
-		$orders = new Product_Recommendation_Quiz_For_Ecommerce_V2_Orders();
-		$orders->set_webhook_status( 'active' );
+		update_option( self::REACTIVATED, 1, false );
+		self::repair_webhooks();
 		if ( function_exists( 'as_has_scheduled_action' ) ) {
 			$catalog = new Product_Recommendation_Quiz_For_Ecommerce_V2_Catalog();
 			$catalog->schedule_nightly();
 		}
 	}
 
+	/** Resume or remove order webhooks that no longer match the connection. @return void */
+	public static function repair_webhooks() {
+		// No wait: a connect that is running now creates its own webhooks.
+		self::one_at_a_time(
+			function () {
+				( new Product_Recommendation_Quiz_For_Ecommerce_V2_Orders() )->repair_webhooks();
+				return true;
+			},
+			0
+		);
+	}
+
 	/** Stop V2 background work, retaining the connection for reactivation. @return void */
 	public static function deactivate() {
+		if ( self::connection() ) {
+			self::after_running_change(
+				function () {
+					self::stop();
+				}
+			);
+		}
+	}
+
+	/**
+	 * Let a running connect finish first, so its webhooks are included; never skip the work itself.
+	 *
+	 * @param callable $work Deactivation or uninstall work.
+	 * @return void
+	 */
+	private static function after_running_change( $work ) {
+		if ( is_wp_error( self::one_at_a_time( $work ) ) ) {
+			$work();
+		}
+	}
+
+	/** Pause webhooks and cancel jobs. @return void */
+	private static function stop() {
 		if ( ! self::connection() ) {
 			return;
 		}
@@ -226,20 +293,22 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2 {
 
 	/** Remove V2 data before attempting a best-effort, bounded uninstall notice. @return void */
 	public static function uninstall() {
-		if ( false !== get_option( self::V1_STOREFRONT ) ) {
-			delete_option( self::V1_STOREFRONT );
-		}
 		$connection = self::connection();
+		// Also without a connection: a store that switched back to V1 still has its published copies.
+		self::after_running_change(
+			function () use ( &$connection ) {
+				$connection = self::connection();
+				self::stop();
+				( new Product_Recommendation_Quiz_For_Ecommerce_V2_Orders() )->set_webhook_status( 'delete' );
+				Product_Recommendation_Quiz_For_Ecommerce_V2_Storefront::uninstall();
+				foreach ( array( self::V1_STOREFRONT, 'prq_v2_picked_metafields', 'prq_v2_admin_nav', self::REACTIVATED, self::OPTION ) as $option ) {
+					delete_option( $option );
+				}
+			}
+		);
 		if ( ! $connection ) {
 			return;
 		}
-		self::deactivate();
-		$orders = new Product_Recommendation_Quiz_For_Ecommerce_V2_Orders();
-		$orders->set_webhook_status( 'delete' );
-		Product_Recommendation_Quiz_For_Ecommerce_V2_Storefront::uninstall();
-		delete_option( 'prq_v2_picked_metafields' );
-		delete_option( 'prq_v2_admin_nav' );
-		delete_option( self::OPTION );
 
 		$route     = '/api/woocommerce/uninstalled';
 		$body      = wp_json_encode( array( 'shop' => $connection['shop'] ) );
@@ -273,6 +342,7 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2 {
 		add_filter( 'wp_consent_api_registered_' . plugin_basename( dirname( __DIR__ ) . '/product-recommendation-quiz-for-ecommerce.php' ), '__return_true' );
 		add_action( 'rest_api_init', array( $this, 'register_routes' ) );
 		add_action( 'action_scheduler_init', array( $catalog, 'schedule_nightly' ) );
+		add_filter( 'woocommerce_webhook_payload', array( $orders, 'order_payload' ), 10, 4 );
 		add_filter( 'woocommerce_store_api_add_to_cart_data', array( $orders, 'cart_data' ), 10, 2 );
 		add_action( 'woocommerce_checkout_create_order', array( $orders, 'attribute_order' ) );
 		add_action( 'woocommerce_store_api_checkout_update_order_meta', array( $orders, 'attribute_order' ) );
@@ -374,7 +444,11 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2 {
 	 */
 	public function authorize( $request ) {
 		$connection = self::connection();
-		if ( $connection && self::verify( $connection['shared_secret'], (string) $request->get_header( 'X-PRQ-Timestamp' ), $request, (string) $request->get_header( 'X-PRQ-Signature' ), time() ) ) {
+		// PHP leaves the raw body, which is what we sign, empty for multipart fields.
+		$unsigned = '' === (string) $request->get_body() && ( $request->get_body_params() || $request->get_file_params() );
+		if ( ! $unsigned && $connection && self::verify( $connection['shared_secret'], (string) $request->get_header( 'X-PRQ-Timestamp' ), $request, (string) $request->get_header( 'X-PRQ-Signature' ), time() ) ) {
+			// A page cache or CDN must never answer a later, unsigned request with this reply.
+			nocache_headers();
 			return true;
 		}
 		return new WP_Error( 'prq_invalid_signature', 'Invalid or expired request signature.', array( 'status' => 403 ) );

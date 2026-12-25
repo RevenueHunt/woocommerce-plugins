@@ -11,14 +11,23 @@ if ( ! defined( 'WPINC' ) ) {
 
 /** Owns an export's private file and small resumable manifest. */
 class Product_Recommendation_Quiz_For_Ecommerce_V2_Catalog {
-	/** Schedule each night independently so 03:00 follows DST, not a 24h interval. @return void */
+	/**
+	 * Schedule each night independently so 03:00 follows DST, not a 24h interval. The job is missing
+	 * after each run and after a connect or reactivation: the moments to check the webhooks too.
+	 *
+	 * @return void
+	 */
 	public function schedule_nightly() {
 		if ( ! as_has_scheduled_action( 'prq_v2_catalog_nightly', array(), 'prq' ) ) {
 			$next = new DateTimeImmutable( 'today 03:00', wp_timezone() );
 			if ( $next->getTimestamp() <= time() ) {
 				$next = $next->modify( '+1 day' );
 			}
-			as_schedule_single_action( $next->getTimestamp(), 'prq_v2_catalog_nightly', array(), 'prq' );
+			as_schedule_single_action( $next->getTimestamp(), 'prq_v2_catalog_nightly', array(), 'prq', true );
+			Product_Recommendation_Quiz_For_Ecommerce_V2::repair_webhooks();
+		} elseif ( is_admin() && get_option( Product_Recommendation_Quiz_For_Ecommerce_V2::REACTIVATED ) ) {
+			// Reactivated while WooCommerce was off, which also left the job in place.
+			Product_Recommendation_Quiz_For_Ecommerce_V2::repair_webhooks();
 		}
 	}
 
@@ -27,9 +36,7 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Catalog {
 		if ( ! Product_Recommendation_Quiz_For_Ecommerce_V2::connection( true ) ) {
 			return;
 		}
-		// The current action is still running, so schedule tomorrow explicitly.
-		$next = new DateTimeImmutable( 'tomorrow 03:00', wp_timezone() );
-		as_schedule_single_action( $next->getTimestamp(), 'prq_v2_catalog_nightly', array(), 'prq' );
+		// The next request schedules tomorrow's: a job that did so itself would multiply duplicates.
 		$this->start( get_option( 'prq_v2_picked_metafields', array() ) );
 	}
 
@@ -58,33 +65,51 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Catalog {
 	 * @return bool Whether a new export was queued.
 	 */
 	public function start( $picked ) {
-		$id = bin2hex( random_bytes( 24 ) );
-		if ( ! add_option( 'prq_v2_catalog_active', $id, '', false ) ) {
-			return false;
+		$active = get_option( 'prq_v2_catalog_active' );
+		if ( $active ) {
+			if ( get_option( 'prq_v2_export_' . $active ) ) {
+				return false;
+			}
+			// Its export is gone: the request that started it died.
+			delete_option( 'prq_v2_catalog_active' );
 		}
+		$id        = bin2hex( random_bytes( 24 ) );
 		$uploads   = wp_upload_dir();
-		$directory = $uploads['basedir'] . '/prq-catalog';
+		$directory = dirname( $this->path( $id ) );
 		// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Private local guard files beside the catalogue, as the fopen below.
 		if ( ! empty( $uploads['error'] ) || ! wp_mkdir_p( $directory ) ||
 			false === file_put_contents( $directory . '/.htaccess', "<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n" ) ||
 			false === file_put_contents( $directory . '/index.php', "<?php // Silence is golden.\n" ) ) {
-			delete_option( 'prq_v2_catalog_active' );
 			return false;
 		}
 		// phpcs:enable WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-		$path  = $directory . '/prq-catalog-' . $id . '.php';
 		$state = array(
-			'path'     => $path,
 			'page'     => 1,
 			'products' => 0,
 			'keys'     => array(),
 			'picked'   => $picked,
 			'offset'   => 0,
 		);
+		// State and cleanup first: if this request dies after taking the lock, the cleanup frees it.
 		add_option( 'prq_v2_export_' . $id, $state, '', false );
 		as_schedule_single_action( time() + 3600, 'prq_v2_catalog_cleanup', array( $id ), 'prq' );
+		if ( ! add_option( 'prq_v2_catalog_active', $id, '', false ) ) {
+			delete_option( 'prq_v2_export_' . $id );
+			return false;
+		}
 		as_enqueue_async_action( 'prq_v2_catalog_batch', array( $id ), 'prq' );
 		return true;
+	}
+
+	/**
+	 * Locate an export. Built from the ID, never stored: a copied site must not write to the original's file.
+	 *
+	 * @param string $id Export id.
+	 * @return string Absolute path.
+	 */
+	private function path( $id ) {
+		$uploads = wp_upload_dir();
+		return $uploads['basedir'] . '/prq-catalog/prq-catalog-' . $id . '.php';
 	}
 
 	/**
@@ -104,7 +129,7 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Catalog {
 			return;
 		}
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Private local streaming file; WP_Filesystem cannot seek/truncate.
-		$file = fopen( $state['path'], 'c+b' );
+		$file = fopen( $this->path( $id ), 'c+b' );
 		if ( ! $file ) {
 			throw new RuntimeException( 'Cannot open catalogue export.' );
 		}
@@ -209,6 +234,11 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Catalog {
 		as_unschedule_all_actions( 'prq_v2_catalog_cleanup', array( $id ), 'prq' );
 		as_schedule_single_action( $state['expires'], 'prq_v2_catalog_cleanup', array( $id ), 'prq' );
 		delete_option( 'prq_v2_catalog_active' );
+		// Sync now changed the custom fields while this export ran.
+		$picked = get_option( 'prq_v2_picked_metafields', array() );
+		if ( $picked !== $state['picked'] ) {
+			$this->start( $picked );
+		}
 		$this->notify( $id, $state );
 	}
 
@@ -319,9 +349,8 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Catalog {
 		if ( ! $this->authorize_download( $request ) || ! add_option( 'prq_v2_download_' . $id, true, '', false ) ) {
 			return new WP_Error( 'prq_download_used', 'Download expired or already used.', array( 'status' => 403 ) );
 		}
-		$state = get_option( 'prq_v2_export_' . $id );
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Streaming local private file.
-		$file = fopen( $state['path'], 'rb' );
+		$file = fopen( $this->path( $id ), 'rb' );
 		if ( ! $file ) {
 			return new WP_Error( 'prq_download_missing', 'Export file is missing.', array( 'status' => 404 ) );
 		}
@@ -375,7 +404,7 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Catalog {
 	public function cleanup( $id ) {
 		$state = get_option( 'prq_v2_export_' . $id );
 		if ( $state ) {
-			wp_delete_file( $state['path'] );
+			wp_delete_file( $this->path( $id ) );
 		}
 		delete_option( 'prq_v2_export_' . $id );
 		delete_option( 'prq_v2_download_' . $id );

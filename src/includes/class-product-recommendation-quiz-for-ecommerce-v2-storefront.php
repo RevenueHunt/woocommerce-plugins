@@ -43,6 +43,7 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Storefront {
 		if ( ! is_string( $id ) || ! preg_match( '/^[A-Za-z0-9]+$/D', $id ) || ! is_array( $body ) ||
 			! isset( $body['name'], $body['version'], $body['runtime'], $body['scripts'], $body['artifact'] ) ||
 			! is_string( $body['name'] ) || ( ! is_string( $body['version'] ) && ! is_int( $body['version'] ) ) || ! is_int( $body['runtime'] ) || $body['runtime'] < 1 || ! is_bool( $body['scripts'] ) ||
+			( isset( $body['experiment'] ) && ! is_array( $body['experiment'] ) ) ||
 			! $this->is_artifact( $body['artifact'] ) || ( isset( $body['treatment'] ) && ! $this->is_artifact( $body['treatment'] ) ) ) {
 			return new WP_Error( 'prq_invalid_quiz', 'Invalid published HTML quiz.', array( 'status' => 400 ) );
 		}
@@ -227,13 +228,8 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Storefront {
 	 * @return array|WP_Error Result; contention is retryable by V2's push job.
 	 */
 	private function update_index( $name, $change, $end_v1_storefront = false ) {
-		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Connection-scoped mutex, not a cacheable data query.
-		$locked = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 10)', 'prq_v2_index' ) );
-		if ( '1' !== (string) $locked ) {
-			return new WP_Error( 'prq_index_busy', 'Store-copy index is busy; retry this push.', array( 'status' => 503 ) );
-		}
-		try {
+		$busy = new WP_Error( 'prq_index_busy', 'Store-copy index is busy; retry this push.', array( 'status' => 503 ) );
+		$save = function () use ( $name, $change, $end_v1_storefront ) {
 			wp_cache_delete( $name, 'options' );
 			wp_cache_delete( 'alloptions', 'options' );
 			// A request may have booted before the first push created this index.
@@ -253,10 +249,8 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Storefront {
 				return new WP_Error( 'prq_store_copy_failed', 'Cannot end the V1 storefront hold.', array( 'status' => 500 ) );
 			}
 			return array( 'ok' => true );
-		} finally {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Always release the mutex, including file-write failures.
-			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', 'prq_v2_index' ) );
-		}
+		};
+		return Product_Recommendation_Quiz_For_Ecommerce_V2::exclusively( 'prq_v2_index', 10, $busy, $save );
 	}
 
 	/**
@@ -272,7 +266,10 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Storefront {
 		}
 		// The assistant push index is the single source for published names.
 		unset( $body['assistants'] );
-		update_option( self::STOREFRONT, $body, true );
+		// update_option also returns false when nothing changed.
+		if ( ! update_option( self::STOREFRONT, $body, true ) && get_option( self::STOREFRONT ) !== $body ) {
+			return new WP_Error( 'prq_store_copy_failed', 'Cannot store the storefront settings.', array( 'status' => 500 ) );
+		}
 		return array( 'ok' => true );
 	}
 

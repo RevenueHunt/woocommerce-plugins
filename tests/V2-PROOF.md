@@ -206,12 +206,8 @@ warnings (exit 0). No edge-case test artifact retained.
   sign-in still require the V2 services; neither is claimed by this plugin proof.
 - V2 uninstall lifecycle was completed afterward; see the required
   [lifecycle release gate](V2-LIFECYCLE-PROOF.md) for tests and local-store evidence.
-  Accepted boundary: native webhook cleanup requires active WooCommerce (its CRUD API).
-  If WooCommerce itself is inactive at uninstall, native webhook rows can remain;
-  they hold only the derived webhook key, never the master shared secret, and
-  cannot post while WooCommerce is inactive. Phase 3's V2 receiver must reject
-  order webhooks for uninstalled shops if WooCommerce later comes back. No
-  temporary WooCommerce loading or direct database-deletion workaround is included.
+  With WooCommerce itself inactive, 3.0.3 and later stop our native webhooks directly
+  in the database; see that gate.
   Export cleanup removes exact plugin-owned guarded uploads; this plugin has no
   dedicated export directory.
 - `composer audit --format=plain` exited 1: three pre-existing high advisories in

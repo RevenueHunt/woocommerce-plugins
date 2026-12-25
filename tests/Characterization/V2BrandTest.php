@@ -34,6 +34,8 @@ final class V2BrandTest extends TestCase
         $request->shouldReceive('get_route')->andReturn('/prq/v3/brand');
         $request->shouldReceive('get_query_params')->andReturn([]);
         $request->shouldReceive('get_body')->andReturn('');
+        $request->shouldReceive('get_body_params')->andReturn([])->byDefault();
+        $request->shouldReceive('get_file_params')->andReturn([])->byDefault();
         $request->shouldReceive('get_header')->with('X-PRQ-Timestamp')->andReturn($timestamp);
         $request->shouldReceive('get_header')->with('X-PRQ-Signature')->andReturn('', 'sha256=' . hash_hmac('sha256', "$timestamp\nGET\n/prq/v3/brand\n\n", 'prq-v2-test-secret'));
         $this->assertSame(403, call_user_func($route['permission_callback'], $request)->get_error_data()['status']);

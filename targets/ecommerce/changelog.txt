@@ -1,5 +1,14 @@
 *** Product Recommendation Quiz for WooCommerce ***
 
+2026-12-25 - version 3.0.3
+* Security - Order webhooks now send RevenueHunt only the order ID, its total and the quiz or assistant that led to it, never your customers' details
+* Security - Hardened the signed connection and the store address check
+* Fix - Order tracking restarts by itself after this plugin or WooCommerce was turned off and on again, or after WooCommerce disabled it because of failed deliveries. If it had already stopped after you reactivated the plugin, deactivate and activate the plugin once more
+* Fix - Order tracking keeps working when the user who connected the store is deleted
+* Fix - Connecting your store twice at the same moment no longer leaves extra order webhooks active in WooCommerce
+* Fix - The product sync no longer stops for good after an interrupted sync, and custom fields chosen during a sync are included
+* Fix - Deleting the plugin removes its settings, connection and published copies, also after switching back to the previous app and on every site of a multisite network
+
 2026-12-22 - version 3.0.2
 * Security - Only a store administrator can now set up or change the connection between your store and RevenueHunt
 

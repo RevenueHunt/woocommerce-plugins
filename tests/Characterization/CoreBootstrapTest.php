@@ -23,6 +23,7 @@ final class CoreBootstrapTest extends TestCase
     {
         $_SERVER['HTTP_HOST']   = 'example.com';
         $_SERVER['REQUEST_URI'] = '/wp-admin/';
+        Functions\when('is_admin')->justReturn(true);
 
         Functions\when('is_ssl')->justReturn(true);
         Functions\when('esc_url_raw')->returnArg();
@@ -53,6 +54,7 @@ final class CoreBootstrapTest extends TestCase
     {
         $_SERVER['HTTP_HOST'] = 'example.com';
         $_SERVER['REQUEST_URI'] = '/';
+        Functions\when('is_admin')->justReturn(false);
         Functions\when('is_ssl')->justReturn(true);
         Functions\when('esc_url_raw')->returnArg();
         Functions\when('get_site_url')->justReturn('https://example.com');
@@ -96,5 +98,36 @@ final class CoreBootstrapTest extends TestCase
             $this->assertSame(['enqueue_scripts', 'site_wide'], array_column($actions['wp_enqueue_scripts'], 1));
             $this->assertSame(['footer'], array_column($actions['wp_footer'], 1));
         }
+    }
+
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+    #[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
+    public function test_a_visitor_link_cannot_change_the_store_address(): void
+    {
+        $_SERVER['HTTP_HOST'] = 'shop.example';
+        $_SERVER['REQUEST_URI'] = '/quiz/?utm_source=localhost/wp-admin/';
+        Functions\when('is_admin')->justReturn(false);
+        Functions\when('is_ssl')->justReturn(true);
+        Functions\when('esc_url_raw')->returnArg();
+        Functions\when('get_site_url')->justReturn('https://shop.example');
+        Functions\when('get_bloginfo')->justReturn('6.7');
+        Functions\when('get_plugins')->justReturn([]);
+
+        new \Product_Recommendation_Quiz_For_Ecommerce();
+
+        $this->assertSame('shop.example', PRQ_STORE_URL);
+        $this->assertSame('https://admin.revenuehunt.com', PRQ_ADMIN_URL);
+    }
+
+    #[\PHPUnit\Framework\Attributes\TestWith(['localhost', true])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['localhost:8080/shop', true])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['shop.localhost', true])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['shop.test', true])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['my-localhost-shop.com', false])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['shop.example/localhost', false])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['localhost.example.com', false])]
+    public function test_only_a_local_host_is_a_development_store(string $url, bool $development): void
+    {
+        $this->assertSame($development, \Product_Recommendation_Quiz_For_Ecommerce::is_development_environment($url));
     }
 }

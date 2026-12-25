@@ -119,9 +119,9 @@ class Product_Recommendation_Quiz_For_Ecommerce {
 		$dev_patterns = array(
 			'/\.local$/i',      // .local domains (Local by Flywheel, etc.)
 			'/\.test$/i',       // .test domains (Laravel Valet, etc.)
-			'/localhost/i',     // localhost
-			'/\.ddev\.site$/i', // DDEV
-			'/\.lndo\.site$/i', // Lando
+			'/^([^\/:]+\.)?localhost(:\d+)?(\/|$)/i', // localhost as the host, not a word anywhere in the address.
+			'/\.ddev\.site$/i', // DDEV.
+			'/\.lndo\.site$/i', // Lando.
 		);
 
 		foreach ( $dev_patterns as $pattern ) {
@@ -170,6 +170,11 @@ class Product_Recommendation_Quiz_For_Ecommerce {
 	 */
 	private function extract_domain_and_path( $url ) {
 		if ( ! $url ) {
+			return false;
+		}
+
+		// Only a real admin page: a visitor's link can contain /wp-admin/ too, and its page may be cached.
+		if ( ! is_admin() ) {
 			return false;
 		}
 

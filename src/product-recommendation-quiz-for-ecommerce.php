@@ -16,7 +16,7 @@
  * Plugin Name:       Product Recommendation Quiz for eCommerce
  * Plugin URI:        https://revenuehunt.com/product-recommendation-quiz-woocommerce/
  * Description:       Advise and delight your customers by engaging them with a personal shopper experience on your store, guiding your customers from start to cart and helping them find the products that best match their needs.
- * Version:           3.0.2
+ * Version:           3.0.3
  * Author:            RevenueHunt
  * Author URI:        https://revenuehunt.com/
  * License:           GPL-2.0+
@@ -36,7 +36,7 @@ if ( ! defined( 'WPINC' ) ) {
  * Start at version 1.0.0 and use SemVer - https://semver.org
  * Rename this for your plugin and update it as you release new versions.
  */
-define( 'PRQ_PLUGIN_VERSION', '3.0.2' );
+define( 'PRQ_PLUGIN_VERSION', '3.0.3' );
 
 /**
  * Option keys used by the plugin.
@@ -66,17 +66,21 @@ Product_Recommendation_Quiz_For_Ecommerce_Autoloader::register();
 /**
  * The code that runs during plugin activation.
  * This action is documented in includes/class-product-recommendation-quiz-for-ecommerce-activator.php
+ *
+ * @param bool $network_wide Whether the plugin is activated on a whole network.
  */
-function product_recommendation_quiz_for_ecommerce_activate() {
-	Product_Recommendation_Quiz_For_Ecommerce_Activator::activate();
+function product_recommendation_quiz_for_ecommerce_activate( $network_wide = false ) {
+	Product_Recommendation_Quiz_For_Ecommerce_Activator::activate( $network_wide );
 }
 
 /**
  * The code that runs during plugin deactivation.
  * This action is documented in includes/class-product-recommendation-quiz-for-ecommerce-deactivator.php
+ *
+ * @param bool $network_wide Whether the plugin is deactivated on a whole network.
  */
-function product_recommendation_quiz_for_ecommerce_deactivate() {
-	Product_Recommendation_Quiz_For_Ecommerce_Deactivator::deactivate();
+function product_recommendation_quiz_for_ecommerce_deactivate( $network_wide = false ) {
+	Product_Recommendation_Quiz_For_Ecommerce_Deactivator::deactivate( $network_wide );
 }
 
 register_activation_hook( __FILE__, 'product_recommendation_quiz_for_ecommerce_activate' );

@@ -49,10 +49,11 @@ class Product_Recommendation_Quiz_For_Ecommerce_Activator {
 	 * Options are not autoloaded to minimize memory usage.
 	 *
 	 * @since 1.0.0
+	 * @param bool $network_wide Whether the plugin is activated on a whole network.
 	 * @return void
 	 */
-	public static function activate() {
-		Product_Recommendation_Quiz_For_Ecommerce_V2::activate();
+	public static function activate( $network_wide = false ) {
+		Product_Recommendation_Quiz_For_Ecommerce_Deactivator::on_sites( $network_wide, array( 'Product_Recommendation_Quiz_For_Ecommerce_V2', 'activate' ) );
 		// Initialize options with empty values if they don't exist
 		// Using 'no' for autoload to prevent loading on every page
 		foreach ( self::get_option_keys() as $key ) {

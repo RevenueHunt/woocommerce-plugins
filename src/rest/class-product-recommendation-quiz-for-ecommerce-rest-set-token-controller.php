@@ -211,17 +211,27 @@ class Product_Recommendation_Quiz_For_Ecommerce_Rest_Set_Token_Controller {
 			}
 		}
 
-		// Get existing values.
-		$shop_hashid = get_option( PRQ_OPTION_SHOP_HASHID );
-		$api_key     = get_option( PRQ_OPTION_API_KEY );
+		// Both together: two connects at once must not store one shop's ID with the other's key.
+		$stored = Product_Recommendation_Quiz_For_Ecommerce_V2::one_at_a_time(
+			function () use ( $new_shop_hashid, $new_api_key ) {
+				// Get existing values.
+				$shop_hashid = get_option( PRQ_OPTION_SHOP_HASHID );
+				$api_key     = get_option( PRQ_OPTION_API_KEY );
 
-		// Only set if not already present.
-		if ( ! $shop_hashid && ! empty( $new_shop_hashid ) ) {
-			update_option( PRQ_OPTION_SHOP_HASHID, $new_shop_hashid, false );
-		}
+				// Only set if not already present.
+				if ( ! $shop_hashid && ! empty( $new_shop_hashid ) ) {
+					update_option( PRQ_OPTION_SHOP_HASHID, $new_shop_hashid, false );
+				}
 
-		if ( ! $api_key && ! empty( $new_api_key ) ) {
-			update_option( PRQ_OPTION_API_KEY, $new_api_key, false );
+				if ( ! $api_key && ! empty( $new_api_key ) ) {
+					update_option( PRQ_OPTION_API_KEY, $new_api_key, false );
+				}
+				return true;
+			},
+			2 // A V2 connect may already have waited five of the monolith's ten seconds.
+		);
+		if ( is_wp_error( $stored ) ) {
+			return $stored;
 		}
 
 		return rest_ensure_response( get_option( PRQ_OPTION_SHOP_HASHID ) );

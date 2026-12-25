@@ -63,6 +63,46 @@ class Product_Recommendation_Quiz_For_Ecommerce_Deactivator {
 			foreach ( self::get_option_keys() as $key ) {
 				delete_option( $key );
 			}
+			delete_option( Product_Recommendation_Quiz_For_Ecommerce_Embeds_Settings::OPTION );
+		}
+	}
+
+	/**
+	 * The plugin file of our other edition (wordpress.org and WooCommerce.com). Both keep the same data.
+	 *
+	 * @since 3.0.3
+	 * @return string Path relative to the plugins folder.
+	 */
+	public static function other_edition() {
+		$slug = 'product-recommendation-quiz-for-';
+		// The build renames this plugin's own slug, so the literal below is always this edition.
+		$slug .= 'product-recommendation-quiz-for-ecommerce' === $slug . 'ecommerce' ? 'woocommerce' : 'ecommerce'; // @phpstan-ignore identical.alwaysTrue
+		return $slug . '/' . $slug . '.php';
+	}
+
+	/**
+	 * Run work on one site, or on every site of a network.
+	 *
+	 * @since 3.0.3
+	 * @param bool     $network Whether to visit every site.
+	 * @param callable $work Work to run on each site.
+	 * @return void
+	 */
+	public static function on_sites( $network, $work ) {
+		if ( ! $network || ! is_multisite() ) {
+			$work();
+			return;
+		}
+		$sites = get_sites(
+			array(
+				'fields' => 'ids',
+				'number' => 0,
+			)
+		);
+		foreach ( $sites as $site ) {
+			switch_to_blog( $site );
+			$work();
+			restore_current_blog();
 		}
 	}
 
@@ -76,10 +116,26 @@ class Product_Recommendation_Quiz_For_Ecommerce_Deactivator {
 	 * cleanup( true )).
 	 *
 	 * @since 1.0.0
+	 * @param bool $network_wide Whether the plugin is deactivated on a whole network.
 	 * @return void
 	 */
-	public static function deactivate() {
-		Product_Recommendation_Quiz_For_Ecommerce_V2::deactivate();
-		self::cleanup( false );
+	public static function deactivate( $network_wide = false ) {
+		self::on_sites(
+			$network_wide,
+			function () use ( $network_wide ) {
+				// A site that also activated the plugin by itself keeps running it.
+				$plugin = plugin_basename( dirname( __DIR__ ) . '/product-recommendation-quiz-for-ecommerce.php' );
+				if ( $network_wide && in_array( $plugin, get_option( 'active_plugins', array() ), true ) ) {
+					return;
+				}
+				// The other edition keeps working with the same connection, webhooks and jobs.
+				// Deactivated together, it still counts as active here, but its hook has run.
+				$other = self::other_edition();
+				if ( ! is_plugin_active( $other ) || did_action( 'deactivate_' . $other ) ) {
+					Product_Recommendation_Quiz_For_Ecommerce_V2::deactivate();
+				}
+				self::cleanup( false );
+			}
+		);
 	}
 }

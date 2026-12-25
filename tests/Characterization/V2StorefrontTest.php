@@ -50,9 +50,10 @@ final class V2StorefrontTest extends TestCase
         Functions\when('plugins_url')->alias(fn($path) => 'https://shop.example/wp-content/plugins/prq/' . $path);
         Functions\when('wp_cache_delete')->justReturn(true);
         $wpdb = \Mockery::mock();
-        $wpdb->shouldReceive('prepare')->with('SELECT GET_LOCK(%s, 10)', 'prq_v2_index')->andReturn('acquire index lock');
-        $wpdb->shouldReceive('prepare')->with('SELECT RELEASE_LOCK(%s)', 'prq_v2_index')->andReturn('release index lock');
-        $wpdb->shouldReceive('prepare')->with(\Mockery::pattern('/_LOCK/'), V2::OPTION)->andReturn('connection lock');
+        $wpdb->prefix = 'wp_';
+        $wpdb->shouldReceive('prepare')->with('SELECT GET_LOCK(%s, %d)', \Mockery::pattern('/^prq_v2_index_[0-9a-f]{12}$/'), 10)->andReturn('acquire index lock');
+        $wpdb->shouldReceive('prepare')->with('SELECT RELEASE_LOCK(%s)', \Mockery::pattern('/^prq_v2_index_[0-9a-f]{12}$/'))->andReturn('release index lock');
+        $wpdb->shouldReceive('prepare')->withArgs(fn($sql, $name = '') => str_contains($sql, '_LOCK') && str_starts_with($name, V2::OPTION))->andReturn('connection lock');
         $wpdb->shouldReceive('get_var')->with('connection lock')->andReturn('1');
         $wpdb->shouldReceive('get_var')->with('acquire index lock')->andReturnUsing(function () {
             $this->assertFalse($this->lockHeld);
@@ -95,6 +96,8 @@ final class V2StorefrontTest extends TestCase
         $request->shouldReceive('get_route')->andReturn($route);
         $request->shouldReceive('get_query_params')->andReturn([]);
         $request->shouldReceive('get_body')->andReturn($bytes);
+        $request->shouldReceive('get_body_params')->andReturn([])->byDefault();
+        $request->shouldReceive('get_file_params')->andReturn([])->byDefault();
         $request->shouldReceive('get_json_params')->andReturn($body);
         $request->shouldReceive('get_param')->with('sqid')->andReturn(basename($route));
         $request->shouldReceive('get_header')->with('X-PRQ-Timestamp')->andReturn($timestamp);
@@ -580,5 +583,27 @@ final class V2StorefrontTest extends TestCase
         $this->assertArrayNotHasKey(Storefront::QUIZZES, $this->options);
         $this->assertArrayNotHasKey(Storefront::ASSISTANTS, $this->options);
         $this->assertArrayNotHasKey(Storefront::STOREFRONT, $this->options);
+    }
+
+    public function test_a_database_without_named_locks_still_publishes(): void
+    {
+        $GLOBALS['wpdb'] = \Mockery::mock(['prepare' => 'lock', 'get_var' => null]);
+        $GLOBALS['wpdb']->prefix = 'wp_';
+        $this->assertSame(['ok' => true], (new Storefront())->put_quiz($this->request('PUT', '/prq/v3/quizzes/abc', $this->body())));
+    }
+
+    public function test_storefront_settings_that_were_not_stored_are_an_error(): void
+    {
+        $request = $this->request('PUT', '/prq/v3/storefront', ['siteWide' => ['popup' => 'A']]);
+        Functions\when('update_option')->justReturn(false);
+        $this->assertSame(500, (new Storefront())->put_storefront($request)->get_error_data()['status']);
+        $this->options[Storefront::STOREFRONT] = ['siteWide' => ['popup' => 'A']];
+        $this->assertSame(['ok' => true], (new Storefront())->put_storefront($request), 'WordPress also answers false when nothing changed.');
+    }
+
+    public function test_a_quiz_experiment_must_be_an_object(): void
+    {
+        $this->assertSame(400, (new Storefront())->put_quiz($this->request('PUT', '/prq/v3/quizzes/abc', ['experiment' => 'x'] + $this->body()))->get_error_data()['status']);
+        $this->assertSame([], $this->options[Storefront::QUIZZES] ?? []);
     }
 }

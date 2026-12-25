@@ -180,6 +180,9 @@ class Product_Recommendation_Quiz_For_Ecommerce_Admin_Page {
 			return;
 		}
 
+		// Also on V1: a store that switched back may still have webhooks an older version left behind.
+		Product_Recommendation_Quiz_For_Ecommerce_V2::repair_webhooks();
+
 		// A V2 connection already passed connect validation; do not run V1 API diagnostics.
 		if ( Product_Recommendation_Quiz_For_Ecommerce_V2::connection() ) {
 			nocache_headers();

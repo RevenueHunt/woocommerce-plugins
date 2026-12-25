@@ -17,13 +17,15 @@ define('PRQ_SKIP_BOOTSTRAP', true);
 if (!defined('WPINC'))            define('WPINC', 'wp-includes');
 if (!defined('MINUTE_IN_SECONDS')) define('MINUTE_IN_SECONDS', 60);
 if (!defined('DAY_IN_SECONDS')) define('DAY_IN_SECONDS', 86400);
+if (!defined('DB_NAME'))          define('DB_NAME', 'wordpress');
+if (!defined('WP_PLUGIN_DIR'))    define('WP_PLUGIN_DIR', sys_get_temp_dir() . '/prq-no-plugins');
 if (!defined('MB_IN_BYTES'))      define('MB_IN_BYTES', 1024 * 1024);
 
 /* ---- deterministic helper stubs (not the behavior under test) ---- */
 if (!function_exists('register_activation_hook'))   { function register_activation_hook($f, $c) {} }
 if (!function_exists('register_deactivation_hook')) { function register_deactivation_hook($f, $c) {} }
 if (!function_exists('add_action'))                 { function add_action($hook = '', ...$a) { $GLOBALS['__prq_actions'][] = $hook; $GLOBALS['__prq_action_callbacks'][$hook][] = $a[0]; return true; } }
-if (!function_exists('add_filter'))                 { function add_filter($hook = '', ...$a) { $GLOBALS['__prq_filters'][] = $hook; return true; } }
+if (!function_exists('add_filter'))                 { function add_filter($hook = '', ...$a) { $GLOBALS['__prq_filters'][] = $hook; $GLOBALS['__prq_filter_args'][$hook] = $a; return true; } }
 if (!function_exists('plugin_dir_path'))            { function plugin_dir_path($f) { return rtrim(dirname($f), '/') . '/'; } }
 if (!function_exists('sanitize_text_field'))        { function sanitize_text_field($s) { return is_string($s) ? trim(preg_replace('/[\r\n\t]+|\s{2,}/', ' ', strip_tags($s))) : ''; } }
 if (!function_exists('wp_unslash'))                 { function wp_unslash($v) { return is_string($v) ? stripslashes($v) : $v; } }

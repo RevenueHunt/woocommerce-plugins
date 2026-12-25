@@ -25,17 +25,23 @@ final class V2LifecycleTest extends TestCase
         mkdir($this->uploads);
         Functions\when('get_option')->alias(fn($key, $default = false) => $this->options[$key] ?? $default);
         Functions\when('delete_option')->alias(function ($key) { unset($this->options[$key]); return true; });
+        Functions\when('update_option')->alias(function ($key, $value) { $this->options[$key] = $value; return true; });
         Functions\when('wp_cache_delete')->justReturn(true);
         Functions\when('wp_upload_dir')->justReturn(['basedir' => $this->uploads]);
         Functions\when('wp_delete_file')->alias('unlink');
         Functions\when('wp_json_encode')->alias('json_encode');
         $db = \Mockery::mock();
         $db->options = 'wp_options';
+        $db->prefix = 'wp_';
         $db->shouldReceive('esc_like')->with('prq_v2_export_')->andReturn('prq\\_v2\\_export\\_');
         $db->shouldReceive('esc_like')->with('prq_v2_download_')->andReturn('prq\\_v2\\_download\\_');
         $db->shouldReceive('prepare')->with('SELECT option_name FROM wp_options WHERE option_name LIKE %s OR option_name LIKE %s', 'prq\\_v2\\_export\\_%', 'prq\\_v2\\_download\\_%')->andReturn('prepared export lookup');
         $db->shouldReceive('get_col')->with('prepared export lookup')->andReturnUsing(fn() => array_values(array_filter(array_keys($this->options), fn($key) => str_starts_with($key, 'prq_v2_export_') || str_starts_with($key, 'prq_v2_download_'))));
-        $db->shouldReceive('prepare')->with(\Mockery::pattern('/_LOCK/'), V2::OPTION)->andReturn('connection lock');
+        // WooCommerce's webhook table, read only when WooCommerce is not loaded.
+        $db->shouldReceive('esc_like')->andReturnArg(0)->byDefault();
+        $db->shouldReceive('prepare')->with('SHOW TABLES LIKE %s', 'wp_wc_webhooks')->andReturn('webhook table');
+        $db->shouldReceive('get_var')->with('webhook table')->andReturn(null)->byDefault();
+        $db->shouldReceive('prepare')->withArgs(fn($sql, $name = '') => str_contains($sql, '_LOCK') && str_starts_with($name, V2::OPTION))->andReturn('connection lock');
         $db->shouldReceive('get_var')->with('connection lock')->andReturn('1');
         $GLOBALS['wpdb'] = $db;
     }
@@ -52,7 +58,7 @@ final class V2LifecycleTest extends TestCase
     {
         $webhooks = [];
         foreach ([41, 42] as $id) {
-            $webhook = \Mockery::mock('WC_Webhook');
+            $webhook = \Mockery::mock('WC_Webhook', ['get_delivery_url' => 'https://api.example.com/api/woocommerce/orders']);
             $webhook->shouldReceive('set_status')->once()->with($status);
             $webhook->shouldReceive('save')->once();
             if ($delete) $webhook->shouldReceive('delete')->once()->with(true);
@@ -174,16 +180,22 @@ final class V2LifecycleTest extends TestCase
 
     public function test_reactivate_resumes_and_reschedules_nightly(): void
     {
-        $this->webhooks('active');
+        foreach ($this->webhooks('active') as $webhook) {
+            $webhook->shouldReceive('get_status')->andReturn('paused', 'active');
+            // Six earlier failures: without a fresh count, the next one would disable it again.
+            $webhook->shouldReceive('get_failure_count')->andReturn(6);
+            $webhook->shouldReceive('set_failure_count')->once()->with(0);
+            $webhook->shouldReceive('set_pending_delivery')->once()->with(false);
+        }
         Functions\when('as_has_scheduled_action')->justReturn(false);
         Functions\when('wp_timezone')->justReturn(new \DateTimeZone('UTC'));
         Functions\when('add_option')->justReturn(true);
         Functions\expect('as_schedule_single_action')->once()->with(\Mockery::on(function ($timestamp) {
             $this->assertSame('03:00', gmdate('H:i', $timestamp));
             return $timestamp > time();
-        }), 'prq_v2_catalog_nightly', [], 'prq');
+        }), 'prq_v2_catalog_nightly', [], 'prq', true);
         \Product_Recommendation_Quiz_For_Ecommerce_Activator::activate();
-        $this->assertArrayHasKey(V2::OPTION, $this->options);
+        $this->assertSame([V2::OPTION], array_keys($this->options));
     }
 
     #[\PHPUnit\Framework\Attributes\TestWith([1], 'active hold')]
@@ -222,6 +234,9 @@ final class V2LifecycleTest extends TestCase
         $owned = \Mockery::mock('WC_Webhook');
         $owned->shouldReceive('get_delivery_url')->andReturn('https://api.example.com/api/woocommerce/orders');
         $owned->shouldReceive('set_status')->with('paused')->twice();
+        $owned->shouldReceive('get_status')->andReturn('paused');
+        $owned->shouldReceive('set_failure_count')->with(0)->once();
+        $owned->shouldReceive('set_pending_delivery')->with(false)->once();
         $owned->shouldReceive('set_status')->with('active')->once();
         $owned->shouldReceive('save')->times(3);
         $owned->shouldReceive('delete')->with(true)->once();
@@ -263,5 +278,157 @@ final class V2LifecycleTest extends TestCase
         $this->assertSame([99], array_keys($pending));
         $this->assertSame([41, 41], $canceled);
         $this->assertSame([], $this->options);
+    }
+
+    private function uninstall(): void
+    {
+        if (!defined('WP_UNINSTALL_PLUGIN')) define('WP_UNINSTALL_PLUGIN', true);
+        require dirname(__DIR__, 2) . '/src/uninstall.php';
+    }
+
+    public function test_uninstall_after_a_switch_back_removes_the_published_copies_too(): void
+    {
+        $this->options = array_fill_keys(['rh_shop_hashid', 'prq_v1_storefront', 'prq_v2_quizzes', 'prq_v2_assistants', 'prq_v2_storefront',
+            'prq_v2_picked_metafields', 'prq_v2_admin_nav', 'prq_embeds'], 'left behind') + ['unrelated' => 1];
+        mkdir($this->uploads . '/prq-v2');
+        touch($this->uploads . '/prq-v2/quiz-abc.html.json');
+        Functions\expect('wp_remote_post')->never();
+        $this->uninstall();
+        $this->assertDirectoryDoesNotExist($this->uploads . '/prq-v2');
+        $this->assertSame(['unrelated' => 1], $this->options);
+    }
+
+    #[\PHPUnit\Framework\Attributes\TestWith([false])]
+    #[\PHPUnit\Framework\Attributes\TestWith([true])]
+    public function test_stopping_while_woocommerce_is_off_still_stops_our_webhooks(bool $uninstall): void
+    {
+        $db = $GLOBALS['wpdb'];
+        $db->shouldReceive('get_var')->with('webhook table')->andReturn('wp_wc_webhooks');
+        $db->shouldReceive('prepare')->with('SELECT webhook_id FROM wp_wc_webhooks WHERE name LIKE %s AND delivery_url LIKE %s', 'RevenueHunt V2 %', '%/api/woocommerce/orders')->andReturn('our webhooks');
+        $db->shouldReceive('get_col')->with('our webhooks')->andReturn(['41']);
+        $db->shouldReceive('update')->once()->with('wp_wc_webhooks', ['status' => 'paused'], ['webhook_id' => '41']);
+        $db->shouldReceive('delete')->times((int) $uninstall)->with('wp_wc_webhooks', ['webhook_id' => '41']);
+        $cleared = [];
+        Functions\when('wp_cache_delete')->alias(function ($key, $group = '') use (&$cleared) { $cleared[] = "$group:$key"; return true; });
+        Functions\when('delete_transient')->justReturn(true);
+        Functions\when('wp_remote_post')->justReturn([]);
+        $uninstall ? $this->uninstall() : \Product_Recommendation_Quiz_For_Ecommerce_Deactivator::deactivate();
+        $this->assertContains('webhooks:41', $cleared);
+        $this->assertSame(!$uninstall, isset($this->options[V2::OPTION]));
+    }
+
+    public function test_the_other_edition_keeps_the_shared_connection(): void
+    {
+        $other = 'product-recommendation-quiz-for-woocommerce/product-recommendation-quiz-for-woocommerce.php';
+        $options = $this->options;
+        Functions\when('is_plugin_active')->alias(fn($plugin) => $plugin === $other);
+        Functions\expect('wc_get_webhook')->never();
+        Functions\expect('wp_remote_post')->never();
+        \Product_Recommendation_Quiz_For_Ecommerce_Deactivator::deactivate();
+        mkdir(dirname(WP_PLUGIN_DIR . '/' . $other), 0777, true);
+        touch(WP_PLUGIN_DIR . '/' . $other);
+        try {
+            $this->uninstall();
+        } finally {
+            unlink(WP_PLUGIN_DIR . '/' . $other);
+            rmdir(dirname(WP_PLUGIN_DIR . '/' . $other));
+            rmdir(WP_PLUGIN_DIR);
+        }
+        $this->assertSame($options, $this->options);
+    }
+
+    public function test_deactivating_both_editions_together_stops_the_webhooks(): void
+    {
+        // WordPress saves the list of active plugins only after both hooks have run.
+        $other = 'product-recommendation-quiz-for-woocommerce/product-recommendation-quiz-for-woocommerce.php';
+        Functions\when('is_plugin_active')->justReturn(true);
+        do_action('deactivate_' . $other);
+        $this->webhooks('paused');
+        $this->unschedule();
+        \Product_Recommendation_Quiz_For_Ecommerce_Deactivator::deactivate();
+    }
+
+    public function test_a_network_activation_resumes_every_site(): void
+    {
+        Functions\when('is_multisite')->justReturn(true);
+        Functions\when('get_sites')->justReturn([1, 2]);
+        $visited = [];
+        Functions\when('switch_to_blog')->alias(function ($id) use (&$visited) { $visited[] = $id; });
+        Functions\when('restore_current_blog')->justReturn(true);
+        Functions\when('add_option')->justReturn(true);
+        $resumed = 0;
+        Functions\when('update_option')->alias(function ($key) use (&$resumed) { $resumed += (int) ($key === V2::REACTIVATED); return true; });
+        product_recommendation_quiz_for_ecommerce_activate(true);
+        $this->assertSame([[1, 2], 2], [$visited, $resumed]);
+    }
+
+    public function test_a_network_deactivation_and_uninstall_reach_every_site(): void
+    {
+        unset($this->options[V2::OPTION]['webhook_ids']);
+        $connected = $this->options;
+        $this->options = [];
+        $site = 1;
+        $visited = [];
+        // Only the second site is connected.
+        Functions\when('wp_remote_post')->alias(function () use (&$site) { $this->assertSame(2, $site); return []; });
+        Functions\when('is_multisite')->justReturn(true);
+        Functions\when('get_sites')->justReturn([1, 2]);
+        Functions\when('switch_to_blog')->alias(function ($id) use (&$site, &$connected) { $site = $id; if ($id === 2) $this->options = $connected; });
+        Functions\when('restore_current_blog')->alias(function () use (&$site, &$connected) { if ($site === 2) $connected = $this->options; $this->options = []; $site = 1; });
+        Functions\when('wp_cache_delete')->alias(function ($key) use (&$site, &$visited) { if ($key === 'rh_token') $visited[] = $site; return true; });
+        product_recommendation_quiz_for_ecommerce_deactivate(true);
+        product_recommendation_quiz_for_ecommerce_deactivate(false);
+        $this->uninstall();
+        $this->assertSame([1, 2, 1, 1, 2], $visited);
+        $this->assertSame([], $connected);
+    }
+
+    public function test_a_network_deactivation_leaves_a_site_that_activated_the_plugin_itself(): void
+    {
+        $this->options['active_plugins'] = ['prq/prq.php'];
+        $options = $this->options;
+        Functions\when('plugin_basename')->justReturn('prq/prq.php');
+        Functions\when('is_multisite')->justReturn(true);
+        Functions\when('get_sites')->justReturn([1]);
+        Functions\when('switch_to_blog')->justReturn(true);
+        Functions\when('restore_current_blog')->justReturn(true);
+        Functions\expect('wc_get_webhook')->never();
+        product_recommendation_quiz_for_ecommerce_deactivate(true);
+        $this->assertSame($options, $this->options);
+    }
+
+    public function test_the_nightly_check_resumes_webhooks_that_woocommerce_disabled(): void
+    {
+        foreach ($this->webhooks('active') as $webhook) {
+            $webhook->shouldReceive('get_status')->andReturn('disabled');
+            $webhook->shouldReceive('get_failure_count')->andReturn(6);
+            $webhook->shouldReceive('set_failure_count', 'set_pending_delivery');
+        }
+        Functions\when('as_has_scheduled_action')->justReturn(false);
+        Functions\when('as_schedule_single_action')->justReturn(1);
+        Functions\when('wp_timezone')->justReturn(new \DateTimeZone('UTC'));
+        (new \Product_Recommendation_Quiz_For_Ecommerce_V2_Catalog())->schedule_nightly();
+    }
+
+    public function test_the_next_admin_page_resumes_webhooks_reactivated_while_woocommerce_was_off(): void
+    {
+        $this->options[V2::REACTIVATED] = 1;
+        foreach ($this->webhooks('active') as $webhook) {
+            $webhook->shouldReceive('get_status')->andReturn('paused');
+            $webhook->shouldReceive('set_failure_count', 'set_pending_delivery');
+        }
+        Functions\when('as_has_scheduled_action')->justReturn(true);
+        Functions\when('is_admin')->justReturn(true);
+        (new \Product_Recommendation_Quiz_For_Ecommerce_V2_Catalog())->schedule_nightly();
+        $this->assertArrayNotHasKey(V2::REACTIVATED, $this->options);
+    }
+
+    public function test_a_connect_that_never_finishes_does_not_stop_a_deactivation(): void
+    {
+        $GLOBALS['wpdb']->shouldReceive('get_var')->with('connection lock')->andReturn('0');
+        $this->webhooks('paused');
+        $this->unschedule();
+        \Product_Recommendation_Quiz_For_Ecommerce_Deactivator::deactivate();
+        $this->assertArrayHasKey(V2::OPTION, $this->options);
     }
 }

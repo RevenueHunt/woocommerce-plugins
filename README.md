@@ -83,7 +83,11 @@ files/manifests/locks. The connection and picked fields remain; reactivation
 resumes the webhooks and schedules the next 03:00 export. Uninstall deletes those
 webhooks, export state, picked fields and the connection (including its secret),
 then attempts a signed uninstall notice with a 3-second timeout and no redirects.
-V1 lifecycle cleanup is unchanged. The [V2 lifecycle release gate](tests/V2-LIFECYCLE-PROOF.md)
+Order webhooks carry only the order ID, plus the total and attribution IDs when a quiz or
+assistant led to the order. Webhooks that WooCommerce disabled after failed deliveries
+resume by themselves (nightly, or when the plugin page opens); one the merchant paused does not.
+Network-wide actions reach every site, and shared data stays while the other edition is
+active (deactivation) or installed (uninstall). The [V2 lifecycle release gate](tests/V2-LIFECYCLE-PROOF.md)
 must pass before releasing either artifact.
 
 Order delivery uses native WooCommerce webhooks and their native

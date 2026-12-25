@@ -13,7 +13,6 @@ final class V2ModeTest extends TestCase
     {
         parent::setUp();
         Functions\when('wp_cache_delete')->justReturn(true);
-        $GLOBALS['wpdb'] = \Mockery::mock(['prepare' => 'connection lock', 'get_var' => '1']);
     }
 
     protected function tearDown(): void
@@ -34,6 +33,8 @@ final class V2ModeTest extends TestCase
         $request->shouldReceive('get_route')->andReturn($route);
         $request->shouldReceive('get_query_params')->andReturn($query);
         $request->shouldReceive('get_body')->andReturn($body);
+        $request->shouldReceive('get_body_params')->andReturn([])->byDefault();
+        $request->shouldReceive('get_file_params')->andReturn([])->byDefault();
         return $request;
     }
 
@@ -291,6 +292,9 @@ final class V2ModeTest extends TestCase
         Functions\when('get_option')->justReturn($this->connection());
         (new V2())->run();
         $this->assertContains($hook, $GLOBALS['__prq_filters']);
+        // Without this hook, order webhooks would send the customer's details.
+        [$callback, $priority, $arguments] = $GLOBALS['__prq_filter_args']['woocommerce_webhook_payload'];
+        $this->assertSame(['order_payload', 10, 4], [$callback[1], $priority, $arguments]);
     }
 
     #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
@@ -345,8 +349,9 @@ final class V2ModeTest extends TestCase
         });
         Functions\when('get_current_user_id')->justReturn(7);
         Functions\expect('update_option')->once()->with(V2::OPTION, $connection + ['webhook_ids' => [41, 42]], false)->andReturnUsing($store);
-        Functions\expect('update_option')->once()->with(V2::OPTION, $rotated, false)->andReturnUsing(function ($key, $value) use (&$deleted, $store) {
-            $this->assertSame([41, 42], $deleted);
+        Functions\expect('update_option')->once()->with(V2::OPTION, $rotated + ['webhook_ids' => [41, 42]], false)->andReturnUsing(function ($key, $value) use (&$deleted, $store) {
+            // The working webhooks go only once the new connection is stored.
+            $this->assertSame([], $deleted);
             return $store($key, $value);
         });
         Functions\expect('update_option')->once()->with(V2::OPTION, $rotated + ['webhook_ids' => [43, 44]], false)->andReturnUsing($store);
@@ -377,7 +382,7 @@ final class V2ModeTest extends TestCase
         $options[PRQ_OPTION_SHOP_HASHID] = 'ab12cd';
         $oldWebhooks = [];
         foreach ([41, 42] as $id) {
-            $oldWebhooks[$id] = \Mockery::mock();
+            $oldWebhooks[$id] = \Mockery::mock(['get_delivery_url' => 'https://api.example.com/api/woocommerce/orders']);
             $oldWebhooks[$id]->shouldReceive('delete')->once()->with(true)->andReturnUsing(function () use (&$deleted, $id) { $deleted[] = $id; });
         }
         Functions\when('wc_get_webhook')->alias(fn($id) => $oldWebhooks[$id] ?? false);
@@ -453,5 +458,42 @@ final class V2ModeTest extends TestCase
         $request = new \WP_REST_Request(['mode' => 'v2', 'shop' => 'wc-ab12cd']);
         $request->set_route('/wc/v3/prq_set_token');
         $this->assertSame('prq_invalid_connection', V2::connect($request)->get_error_code());
+    }
+
+    /** PHP keeps multipart fields out of the raw body, so the signature would not cover them. */
+    public function test_unsigned_multipart_fields_are_refused_and_signed_replies_are_never_cached(): void
+    {
+        Functions\when('get_option')->justReturn($this->connection());
+        $uncached = 0;
+        Functions\when('nocache_headers')->alias(function () use (&$uncached) { ++$uncached; });
+        $timestamp = (string) time();
+        $signature = V2::sign($this->connection()['shared_secret'], $timestamp, 'DELETE', '/prq/v3/quizzes/abc', [], '');
+        foreach ([[[], []], [['sqid' => 'XYZ'], []], [[], ['file' => ['name' => 'x']]]] as $i => [$fields, $files]) {
+            $request = \Mockery::mock('WP_REST_Request');
+            $request->shouldReceive('get_header')->andReturnUsing(fn($name) => ['X-PRQ-Timestamp' => $timestamp, 'X-PRQ-Signature' => $signature][$name]);
+            $request->shouldReceive('get_method')->andReturn('DELETE');
+            $request->shouldReceive('get_route')->andReturn('/prq/v3/quizzes/abc');
+            $request->shouldReceive('get_query_params')->andReturn([]);
+            $request->shouldReceive('get_body')->andReturn('');
+            $request->shouldReceive('get_body_params')->andReturn($fields);
+            $request->shouldReceive('get_file_params')->andReturn($files);
+            $result = (new V2())->authorize($request);
+            $this->assertSame($i === 0, $result === true);
+        }
+        $this->assertSame(1, $uncached, 'Only the accepted request gets a signed reply.');
+    }
+
+    public function test_lock_names_belong_to_one_store(): void
+    {
+        $names = [];
+        foreach (['wp_', 'wp_2_'] as $prefix) {
+            $GLOBALS['wpdb'] = \Mockery::mock(['get_var' => '1']);
+            $GLOBALS['wpdb']->prefix = $prefix;
+            $GLOBALS['wpdb']->shouldReceive('prepare')->andReturnUsing(function ($sql, $name) use (&$names) { $names[] = $name; return $sql; });
+            V2::one_at_a_time(fn() => true);
+        }
+        $this->assertSame([$names[0], $names[2]], [$names[1], $names[3]], 'Each lock is released under its own name.');
+        $this->assertNotSame($names[0], $names[2]);
+        $this->assertLessThanOrEqual(64, strlen($names[0]), 'The MySQL limit.');
     }
 }

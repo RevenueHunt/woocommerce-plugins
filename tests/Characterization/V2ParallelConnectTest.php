@@ -28,6 +28,7 @@ final class V2ParallelConnectTest extends TestCase
         eval('class WC_Webhook {
             public $id = 0; public $status = "";
             public function __call($name, $args) {}
+            public function get_delivery_url() { return "https://api.example.com/api/woocommerce/orders"; }
             public function set_status($status) { $this->status = $status; }
             public function save() {
                 \Fiber::suspend();
@@ -79,6 +80,7 @@ final class V2ParallelConnectTest extends TestCase
         Functions\when('wp_upload_dir')->justReturn(['basedir' => sys_get_temp_dir() . '/prq-no-such-folder']);
         $wpdb = \Mockery::mock();
         $wpdb->options = 'wp_options';
+        $wpdb->prefix = 'wp_';
         $wpdb->shouldReceive('esc_like')->andReturnArg(0);
         $wpdb->shouldReceive('get_col')->andReturn([]);
         $wpdb->shouldReceive('prepare')->andReturnUsing(fn($sql) => $sql);
@@ -214,5 +216,31 @@ final class V2ParallelConnectTest extends TestCase
         $this->assertCount(2, self::$webhooks);
         $this->assertSame([true], $this->together([$this->disconnect()]));
         $this->assertSame([], self::$webhooks);
+    }
+
+    public function test_two_v1_connects_store_one_shop_with_its_own_key(): void
+    {
+        Functions\when('get_transient')->justReturn(false);
+        Functions\when('set_transient')->justReturn(true);
+        $connect = fn(string $shop) => function () use ($shop) {
+            $request = new \WP_REST_Request(['shop_hashid' => $shop, 'api_key' => 'key-of-' . $shop]);
+            return (new \Product_Recommendation_Quiz_For_Ecommerce_Rest_Set_Token_Controller())->handle($request);
+        };
+        foreach (range(0, 6) as $lead) {
+            self::$options = [PRQ_OPTION_SHOP_HASHID => '', PRQ_OPTION_API_KEY => ''];
+            [$first, $second] = $this->together([$connect('AAA'), $connect('BBB')], $lead);
+            $this->assertSame($first, $second);
+            $this->assertSame('key-of-' . $first, self::$options[PRQ_OPTION_API_KEY], "lead $lead");
+        }
+        $this->lock = 'busy';
+        $this->assertSame(503, $this->together([$connect('AAA')])[0]->get_error_data()['status']);
+    }
+
+    public function test_a_request_that_dies_after_storing_the_connection_has_already_held_the_v1_storefront(): void
+    {
+        $steps = [];
+        Functions\when('add_option')->alias(function ($key, $value) use (&$steps) { $steps[] = $key; return $this->write($key, $value); });
+        $this->together([$this->connect()]);
+        $this->assertSame([V2::V1_STOREFRONT, V2::OPTION], $steps);
     }
 }

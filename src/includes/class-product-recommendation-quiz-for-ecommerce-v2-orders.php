@@ -14,6 +14,16 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Orders {
 	/** Bound each lookup to the customer's 500 most recent orders. */
 	const MAX_LOOKUP_PAGES = 10;
 
+	/** Cart attribution fields and the order meta each becomes. */
+	const ATTRIBUTION = array(
+		'__quiz_response_id'  => '_prq_quiz_response_id',
+		'__assistant_chat_id' => '_prq_assistant_chat_id',
+	);
+
+	/** Name prefix and delivery path of the webhooks this plugin creates. */
+	const WEBHOOK_NAME = 'RevenueHunt V2 ';
+	const WEBHOOK_PATH = '/api/woocommerce/orders';
+
 	/**
 	 * Preserve the two supported Store API extension fields in the WC cart session.
 	 *
@@ -24,7 +34,7 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Orders {
 	public function cart_data( $data, $request ) {
 		$extensions = $request->get_param( 'extensions' );
 		$prq        = is_array( $extensions ) && isset( $extensions['prq'] ) && is_array( $extensions['prq'] ) ? $extensions['prq'] : array();
-		foreach ( array( '__quiz_response_id', '__assistant_chat_id' ) as $key ) {
+		foreach ( array_keys( self::ATTRIBUTION ) as $key ) {
 			if ( isset( $prq[ $key ] ) && is_string( $prq[ $key ] ) && strlen( $prq[ $key ] ) <= 255 ) {
 				$data['cart_item_data']['prq'][ $key ] = sanitize_text_field( $prq[ $key ] );
 			}
@@ -44,10 +54,7 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Orders {
 			return;
 		}
 		foreach ( WC()->cart->get_cart() as $item ) {
-			foreach ( array(
-				'__quiz_response_id'  => '_prq_quiz_response_id',
-				'__assistant_chat_id' => '_prq_assistant_chat_id',
-			) as $key => $meta ) {
+			foreach ( self::ATTRIBUTION as $key => $meta ) {
 				if ( ! $order->get_meta( $meta ) && ! empty( $item['prq'][ $key ] ) ) {
 					$order->update_meta_data( $meta, $item['prq'][ $key ] );
 				}
@@ -66,9 +73,9 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Orders {
 		$ids        = array();
 		foreach ( array( 'order.created', 'order.updated' ) as $topic ) {
 			$webhook = new WC_Webhook();
-			$webhook->set_name( 'RevenueHunt V2 ' . $topic );
+			$webhook->set_name( self::WEBHOOK_NAME . $topic );
 			$webhook->set_topic( $topic );
-			$webhook->set_delivery_url( $connection['api_url'] . '/api/woocommerce/orders' );
+			$webhook->set_delivery_url( $connection['api_url'] . self::WEBHOOK_PATH );
 			$webhook->set_secret( Product_Recommendation_Quiz_For_Ecommerce_V2::webhook_secret( $connection['shared_secret'] ) );
 			$webhook->set_api_version( 'wp_api_v3' );
 			$webhook->set_status( 'active' );
@@ -77,6 +84,110 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Orders {
 		}
 		$connection['webhook_ids'] = $ids;
 		update_option( Product_Recommendation_Quiz_For_Ecommerce_V2::OPTION, $connection, false );
+	}
+
+	/**
+	 * Send only what attribution needs, never the customer's details. Read from the order, not the
+	 * payload: WooCommerce builds that as the user who connected, who may be gone.
+	 *
+	 * @param array  $payload WooCommerce's payload.
+	 * @param string $type Webhook resource.
+	 * @param int    $order_id Order ID.
+	 * @param int    $webhook_id Webhook being delivered.
+	 * @return array Payload to deliver.
+	 */
+	public function order_payload( $payload, $type, $order_id, $webhook_id ) {
+		if ( 'order' !== $type || ! isset( ( $this->webhooks() + $this->unrecorded_webhooks() )[ $webhook_id ] ) ) {
+			return $payload;
+		}
+		$order = wc_get_order( $order_id );
+		$sent  = array(
+			'id'        => (int) $order_id,
+			'meta_data' => array(),
+		);
+		foreach ( $order ? self::ATTRIBUTION : array() as $key ) {
+			$value = $order->get_meta( $key );
+			if ( $value ) {
+				$sent['total']       = wc_format_decimal( $order->get_total(), wc_get_price_decimals() );
+				$sent['meta_data'][] = array(
+					'key'   => $key,
+					'value' => $value,
+				);
+			}
+		}
+		return $sent;
+	}
+
+	/**
+	 * Find our webhooks that no connection recorded, such as those of a connect that died half way.
+	 *
+	 * @return WC_Webhook[] Native webhooks by ID.
+	 */
+	private function unrecorded_webhooks() {
+		$webhooks = array();
+		if ( ! class_exists( 'WC_Data_Store' ) ) {
+			return $webhooks;
+		}
+		// @phpstan-ignore method.notFound (the store object forwards to WC_Webhook_Data_Store)
+		$ids = WC_Data_Store::load( 'webhook' )->search_webhooks(
+			array(
+				'search' => self::WEBHOOK_NAME,
+				'limit'  => -1,
+			)
+		);
+		foreach ( array_diff( $ids, Product_Recommendation_Quiz_For_Ecommerce_V2::connection()['webhook_ids'] ?? array() ) as $id ) {
+			$webhook = $this->webhook( $id );
+			// Both the name and the address: a merchant's own webhook is never ours.
+			if ( $webhook && 0 === strpos( $webhook->get_name(), self::WEBHOOK_NAME ) ) {
+				$webhooks[ $id ] = $webhook;
+			}
+		}
+		return $webhooks;
+	}
+
+	/**
+	 * Resume webhooks that WooCommerce disabled (failed deliveries) or that our deactivation paused, and
+	 * delete unrecorded ones. One the merchant paused or disabled by hand stays as it is.
+	 *
+	 * @return void
+	 */
+	public function repair_webhooks() {
+		if ( ! function_exists( 'wc_get_webhook' ) ) {
+			return;
+		}
+		$recorded = $this->webhooks();
+		// An unfinished connect: the retry records or replaces them.
+		if ( ! $recorded && Product_Recommendation_Quiz_For_Ecommerce_V2::connection() ) {
+			return;
+		}
+		foreach ( $this->unrecorded_webhooks() as $webhook ) {
+			$webhook->delete( true );
+		}
+		// Set by a reactivation, which may run before WooCommerce is loaded.
+		$reactivated = get_option( Product_Recommendation_Quiz_For_Ecommerce_V2::REACTIVATED );
+		foreach ( $recorded as $webhook ) {
+			if ( ( 'paused' === $webhook->get_status() && $reactivated ) || ( 'disabled' === $webhook->get_status() && $webhook->get_failure_count() > 0 ) ) {
+				$webhook->set_status( 'active' );
+				$webhook->set_failure_count( 0 ); // @phpstan-ignore argument.type (WooCommerce documents bool, stores a number)
+				$webhook->set_pending_delivery( false ); // Saving would otherwise ping our server and wait for it.
+				$webhook->save();
+			}
+		}
+		if ( $reactivated ) {
+			delete_option( Product_Recommendation_Quiz_For_Ecommerce_V2::REACTIVATED );
+		}
+	}
+
+	/**
+	 * Read a webhook that delivers to us. One the merchant pointed elsewhere is theirs now, as is one
+	 * that got the ID of a deleted webhook of ours.
+	 *
+	 * @param int $id Webhook ID.
+	 * @return WC_Webhook|null Native webhook.
+	 */
+	private function webhook( $id ) {
+		$webhook = wc_get_webhook( $id );
+		return $webhook && self::WEBHOOK_PATH === substr( $webhook->get_delivery_url(), -strlen( self::WEBHOOK_PATH ) ) ? $webhook : null;
 	}
 
 	/**
@@ -89,7 +200,7 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Orders {
 		$ids        = $connection['webhook_ids'] ?? array();
 		$webhooks   = array();
 		foreach ( $ids as $id ) {
-			$webhook = wc_get_webhook( $id );
+			$webhook = $this->webhook( $id );
 			if ( $webhook ) {
 				$webhooks[ $id ] = $webhook;
 			}
@@ -98,16 +209,20 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Orders {
 	}
 
 	/**
-	 * Pause/resume native hooks, or permanently delete on uninstall.
+	 * Pause native hooks, or permanently delete them.
 	 *
 	 * @param string $status Native status, or 'delete'.
 	 * @return void
 	 */
 	public function set_webhook_status( $status ) {
 		if ( ! function_exists( 'wc_get_webhook' ) ) {
+			$this->set_status_without_woocommerce( $status );
 			return;
 		}
 		$webhooks = $this->webhooks();
+		if ( 'delete' === $status ) {
+			$webhooks += $this->unrecorded_webhooks();
+		}
 		foreach ( $webhooks as $webhook ) {
 			if ( 'delete' === $status ) {
 				$webhook->delete( true );
@@ -132,6 +247,39 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Orders {
 					as_unschedule_all_actions( 'woocommerce_deliver_webhook_async', $args, 'woocommerce-webhooks' );
 				}
 			}
+		}
+	}
+
+	/**
+	 * Stopped while WooCommerce is off: its saved webhooks would send whole orders once it is back.
+	 *
+	 * @param string $status Native status, or 'delete'.
+	 * @return void
+	 */
+	private function set_status_without_woocommerce( $status ) {
+		global $wpdb;
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery -- WooCommerce's own functions are not loaded; its caches are cleared below.
+		if ( ! $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $wpdb->prefix . 'wc_webhooks' ) ) ) ) {
+			return;
+		}
+		$ids = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT webhook_id FROM {$wpdb->prefix}wc_webhooks WHERE name LIKE %s AND delivery_url LIKE %s",
+				$wpdb->esc_like( self::WEBHOOK_NAME ) . '%',
+				'%' . $wpdb->esc_like( self::WEBHOOK_PATH )
+			)
+		);
+		foreach ( $ids as $id ) {
+			if ( 'delete' === $status ) {
+				$wpdb->delete( $wpdb->prefix . 'wc_webhooks', array( 'webhook_id' => $id ) );
+			} else {
+				$wpdb->update( $wpdb->prefix . 'wc_webhooks', array( 'status' => $status ), array( 'webhook_id' => $id ) );
+			}
+			wp_cache_delete( $id, 'webhooks' );
+		}
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery
+		foreach ( array( '', '_status_active', '_status_paused', '_status_disabled' ) as $list ) {
+			delete_transient( 'woocommerce_webhook_ids' . $list );
 		}
 	}
 

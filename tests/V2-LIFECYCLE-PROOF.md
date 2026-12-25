@@ -167,12 +167,11 @@ pending_unrelated_native=4`.
 
 ## Accepted boundary / release dependency
 
-Native webhook cleanup uses WooCommerce CRUD and requires WooCommerce active.
-With WooCommerce itself inactive at uninstall, native rows can remain; they
-contain only the **derived webhook key**, never the master secret, and cannot
-post while WooCommerce is inactive. Phase 3 must reject native order webhooks
-for uninstalled shops if WooCommerce later comes back. No temporary WooCommerce
-loading or direct database-delete workaround is included (owner accepted).
+Native webhook cleanup uses WooCommerce CRUD. Since 3.0.3, with WooCommerce itself
+inactive, deactivation pauses and uninstall deletes our rows (matched by name and
+address) directly in `wc_webhooks`: left active, they would send whole orders once
+WooCommerce came back without our payload filter. V2 still rejects order webhooks
+for uninstalled shops.
 
 The new V2 uninstall receiver is a separate integration dependency; this gate
 proves the plugin's signed attempt and local cleanup, not hosted receipt. The

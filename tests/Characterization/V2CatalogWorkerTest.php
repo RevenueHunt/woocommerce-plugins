@@ -99,8 +99,8 @@ final class V2CatalogWorkerTest extends TestCase
         $this->assertSame([], V2::connection(), 'This worker still caches the pre-connect miss.');
         $this->assertTrue((new Catalog())->start([]));
         $id = $this->options['prq_v2_catalog_active'];
-        $path = $this->options['prq_v2_export_' . $id]['path'];
-        $this->assertSame($this->uploads . '/prq-catalog/prq-catalog-' . $id . '.php', $path);
+        $path = $this->uploads . '/prq-catalog/prq-catalog-' . $id . '.php';
+        $this->assertStringNotContainsString($this->uploads, serialize($this->options), 'A copied site must not know the original path.');
         $rules = file_get_contents(dirname($path) . '/.htaccess');
         $this->assertStringContainsString('Deny from all', $rules);
         $this->assertStringContainsString('Require all denied', $rules);
@@ -151,5 +151,53 @@ final class V2CatalogWorkerTest extends TestCase
         $this->assertFalse((new Catalog())->start([]));
         $this->assertArrayNotHasKey('prq_v2_catalog_active', $this->options);
         $this->assertSame([], $this->queued);
+    }
+
+    public function test_an_export_whose_request_died_does_not_block_later_ones(): void
+    {
+        $this->options['prq_v2_catalog_active'] = 'dead';
+        $this->assertTrue((new Catalog())->start([]));
+        $this->assertFalse((new Catalog())->start([]), 'A running export still blocks a second one.');
+        $this->assertCount(1, $this->queued);
+    }
+
+    public function test_the_cleanup_that_frees_the_lock_is_scheduled_before_the_lock_is_taken(): void
+    {
+        $order = [];
+        Functions\when('as_schedule_single_action')->alias(function ($time, $hook) use (&$order) { $order[] = $hook; return 1; });
+        Functions\when('add_option')->alias(function ($key, $value) use (&$order) {
+            $order[] = $key === 'prq_v2_catalog_active' ? 'lock' : 'state';
+            $this->options[$key] = $value;
+            return true;
+        });
+        $this->assertTrue((new Catalog())->start([]));
+        $this->assertSame(['state', 'prq_v2_catalog_cleanup', 'lock'], $order);
+    }
+
+    public function test_the_nightly_job_never_schedules_another(): void
+    {
+        $this->options[V2::OPTION] = ['mode' => 'v2'];
+        $scheduled = [];
+        Functions\when('as_schedule_single_action')->alias(function ($time, $hook) use (&$scheduled) { $scheduled[] = $hook; return 1; });
+        Functions\when('wp_timezone')->justReturn(new \DateTimeZone('UTC'));
+        (new Catalog())->nightly();
+        $this->assertSame(['prq_v2_catalog_cleanup'], $scheduled);
+        $this->assertCount(1, $this->queued);
+    }
+
+    public function test_custom_fields_picked_during_an_export_start_another(): void
+    {
+        $this->options[V2::OPTION] = ['mode' => 'v2', 'shop' => 'wc-worker', 'shared_secret' => str_repeat('s', 32), 'api_url' => 'https://api.example.com'];
+        foreach (['plugin_basename' => 'prq.php', 'get_woocommerce_currency' => 'USD', 'get_locale' => 'en_US', 'get_terms' => [], 'as_unschedule_all_actions' => 1, 'rest_url' => 'https://shop.example/d',
+            'add_query_arg' => 'https://shop.example/d', 'wp_remote_post' => [], 'wp_remote_retrieve_response_code' => 200] as $name => $value) Functions\when($name)->justReturn($value);
+        Functions\when('wp_json_encode')->alias('json_encode');
+        (new V2())->run();
+        $catalog = new Catalog();
+        $this->assertTrue($catalog->start([]));
+        $this->assertSame(['queued' => false], $catalog->queue(new \WP_REST_Request(['picked_metafields' => ['spf']]))->get_data());
+        $this->runQueuedBatch();
+        $this->assertSame(['spf'], $this->options['prq_v2_export_' . $this->options['prq_v2_catalog_active']]['picked']);
+        $this->runQueuedBatch();
+        $this->assertSame([], $this->queued, 'Same fields: no further export.');
     }
 }
