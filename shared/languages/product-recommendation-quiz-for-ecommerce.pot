@@ -488,8 +488,8 @@ msgstr ""
 msgid "Could not save the file to the Media Library."
 msgstr ""
 
-#: includes/class-product-recommendation-quiz-for-ecommerce-v2.php:61
-#: includes/class-product-recommendation-quiz-for-ecommerce-v2.php:122
+#: includes/class-product-recommendation-quiz-for-ecommerce-v2.php:104
+#: includes/class-product-recommendation-quiz-for-ecommerce-v2.php:179
 #: rest/class-product-recommendation-quiz-for-ecommerce-rest-set-token-controller.php:67
 msgid "Please connect from WooCommerce's authorize screen."
 msgstr ""
