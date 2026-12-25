@@ -9,6 +9,19 @@ use Product_Recommendation_Quiz_For_Ecommerce_V2_Catalog as Catalog;
 
 final class V2ModeTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Functions\when('wp_cache_delete')->justReturn(true);
+        $GLOBALS['wpdb'] = \Mockery::mock(['prepare' => 'connection lock', 'get_var' => '1']);
+    }
+
+    protected function tearDown(): void
+    {
+        unset($GLOBALS['wpdb']);
+        parent::tearDown();
+    }
+
     private function connection(): array
     {
         return ['mode' => 'v2', 'shop' => 'wc-ab12cd', 'shared_secret' => str_repeat('s', 32), 'api_url' => 'https://api.example.com', 'admin_url' => 'https://admin.example.com'];
@@ -124,7 +137,7 @@ final class V2ModeTest extends TestCase
         $connection = $this->connection();
         Functions\when('get_option')->alias(function ($key) use (&$reads, $connection, $connected) {
             if ($key !== V2::OPTION) return false;
-            return ++$reads > 1 && $connected ? $connection + ['webhook_ids' => [41, 42]] : false;
+            return ++$reads > 2 && $connected ? $connection + ['webhook_ids' => [41, 42]] : false;
         });
         Functions\when('wp_cache_delete')->justReturn(true);
         Functions\when('get_current_user_id')->justReturn(7);
@@ -138,7 +151,7 @@ final class V2ModeTest extends TestCase
         $result = V2::connect($request);
         if ($connected) {
             $this->assertTrue($result);
-            $this->assertSame(2, $reads);
+            $this->assertSame(3, $reads);
         } else {
             $this->assertInstanceOf(\WP_Error::class, $result);
             $this->assertSame('prq_connection_update_failed', $result->get_error_code());

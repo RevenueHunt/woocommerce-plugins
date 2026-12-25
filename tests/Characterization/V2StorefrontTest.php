@@ -52,6 +52,8 @@ final class V2StorefrontTest extends TestCase
         $wpdb = \Mockery::mock();
         $wpdb->shouldReceive('prepare')->with('SELECT GET_LOCK(%s, 10)', 'prq_v2_index')->andReturn('acquire index lock');
         $wpdb->shouldReceive('prepare')->with('SELECT RELEASE_LOCK(%s)', 'prq_v2_index')->andReturn('release index lock');
+        $wpdb->shouldReceive('prepare')->with(\Mockery::pattern('/_LOCK/'), V2::OPTION)->andReturn('connection lock');
+        $wpdb->shouldReceive('get_var')->with('connection lock')->andReturn('1');
         $wpdb->shouldReceive('get_var')->with('acquire index lock')->andReturnUsing(function () {
             $this->assertFalse($this->lockHeld);
             if (!$this->lockAvailable) return '0';

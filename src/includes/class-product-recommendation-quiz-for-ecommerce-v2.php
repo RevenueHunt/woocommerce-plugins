@@ -57,6 +57,49 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2 {
 		if ( 'v2' !== $request->get_param( 'mode' ) ) {
 			return true;
 		}
+		return self::one_at_a_time(
+			function () use ( $request ) {
+				return self::save_connection( $request );
+			}
+		);
+	}
+
+	/**
+	 * Run one connect or switch back at a time: two at once would both create order webhooks, and only the last
+	 * two IDs would be stored, so nothing could remove the others.
+	 *
+	 * @param callable $change Change the connection and its webhooks.
+	 * @return true|WP_Error Result, or a 503 when another change is still running.
+	 */
+	private static function one_at_a_time( $change ) {
+		global $wpdb;
+		// Five seconds: the monolith stops waiting for the whole request after ten.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Connection-scoped mutex, not a cacheable data query.
+		$locked = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', self::OPTION ) );
+		// Null means a database without named locks: connect as before.
+		if ( '0' === (string) $locked ) {
+			return new WP_Error( 'prq_connection_busy', 'Another connection change is running; try again.', array( 'status' => 503 ) );
+		}
+		try {
+			// The change that just finished may be newer than the options this request read at boot.
+			wp_cache_delete( 'alloptions', 'options' );
+			self::connection( true );
+			return $change();
+		} finally {
+			if ( null !== $locked ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Always release the mutex, including failed changes.
+				$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', self::OPTION ) );
+			}
+		}
+	}
+
+	/**
+	 * Validate and store the V2 credentials, then replace the order webhooks.
+	 *
+	 * @param WP_REST_Request $request Token intake request.
+	 * @return true|WP_Error Validation result.
+	 */
+	private static function save_connection( $request ) {
 		if ( ! get_current_user_id() || '/wc/v3/prq_set_token' !== $request->get_route() ) {
 			return new WP_Error( 'prq_woocommerce_authorize_required', __( "Please connect from WooCommerce's authorize screen.", 'product-recommendation-quiz-for-ecommerce' ), array( 'status' => 403 ) );
 		}
@@ -118,6 +161,20 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2 {
 	 * @return true|WP_Error Switch result.
 	 */
 	public static function disconnect( $request ) {
+		return self::one_at_a_time(
+			function () use ( $request ) {
+				return self::remove_connection( $request );
+			}
+		);
+	}
+
+	/**
+	 * Remove the V2 connection and its order webhooks.
+	 *
+	 * @param WP_REST_Request $request Token intake request.
+	 * @return true|WP_Error Switch result.
+	 */
+	private static function remove_connection( $request ) {
 		if ( ! get_current_user_id() || '/wc/v3/prq_set_token' !== $request->get_route() ) {
 			return new WP_Error( 'prq_woocommerce_authorize_required', __( "Please connect from WooCommerce's authorize screen.", 'product-recommendation-quiz-for-ecommerce' ), array( 'status' => 403 ) );
 		}

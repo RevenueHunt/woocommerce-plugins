@@ -35,6 +35,8 @@ final class V2LifecycleTest extends TestCase
         $db->shouldReceive('esc_like')->with('prq_v2_download_')->andReturn('prq\\_v2\\_download\\_');
         $db->shouldReceive('prepare')->with('SELECT option_name FROM wp_options WHERE option_name LIKE %s OR option_name LIKE %s', 'prq\\_v2\\_export\\_%', 'prq\\_v2\\_download\\_%')->andReturn('prepared export lookup');
         $db->shouldReceive('get_col')->with('prepared export lookup')->andReturnUsing(fn() => array_values(array_filter(array_keys($this->options), fn($key) => str_starts_with($key, 'prq_v2_export_') || str_starts_with($key, 'prq_v2_download_'))));
+        $db->shouldReceive('prepare')->with(\Mockery::pattern('/_LOCK/'), V2::OPTION)->andReturn('connection lock');
+        $db->shouldReceive('get_var')->with('connection lock')->andReturn('1');
         $GLOBALS['wpdb'] = $db;
     }
 
