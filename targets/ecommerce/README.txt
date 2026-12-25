@@ -129,7 +129,7 @@ Data is sent to RevenueHunt only as needed to provide the quiz. For details, see
 == Changelog ==
 
 = 3.0.3 =
-* Security - Order webhooks now send RevenueHunt only the order ID, its total and the quiz or assistant that led to it, never your customers' details.
+* Improvement - Order webhooks now send RevenueHunt only what is needed to credit a sale: the order ID, its total and the quiz or assistant that led to it.
 * Security - Hardened the signed connection and the store address check.
 * Fix - Order tracking restarts by itself after this plugin or WooCommerce was turned off and on again, or after WooCommerce disabled it because of failed deliveries. If it had already stopped after you reactivated the plugin, deactivate and activate the plugin once more.
 * Fix - Order tracking keeps working when the user who connected the store is deleted.
@@ -255,7 +255,7 @@ Data is sent to RevenueHunt only as needed to provide the quiz. For details, see
 == Upgrade Notice ==
 
 = 3.0.3 =
-Recommended for stores on the new RevenueHunt app. Your customers' details are no longer included in order webhooks, and order tracking recovers by itself after an interruption.
+Recommended for stores on the new RevenueHunt app. Order tracking now recovers by itself after an interruption.
 
 = 3.0.2 =
 Security update, recommended for all stores. Setting up or changing your store's RevenueHunt connection now requires a store administrator.
