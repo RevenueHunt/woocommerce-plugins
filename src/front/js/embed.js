@@ -1,4 +1,4 @@
-/*! RevenueHunt embed.js commit=cdb1ca38ecaff6767a95cd3d6b5a6a9d5ff11569 */
+/*! RevenueHunt embed.js commit=02af0e16d0a4833863b86c7cdc5ce0aee75dbba2 */
 "use strict";
 // embedjs embed.js embed js
 
@@ -210,40 +210,58 @@ window.iFrameEvent = iFrameEvent;
       xmlHttp.send(null);
     };
 
+    // The last of the page's Shopify cart requests, as a promise that is done once it is answered.
+    // Same queue and same rule as V2 (frontend_v2, app/services/shopifyCartFetch.ts).
+    const CART_REQUESTS = Symbol.for('revenuehunt.shopify-cart-requests');
+
     /**
-     * Sends an asynchronous POST request to the specified URL.
+     * Makes a Shopify cart request once the one before it is answered.
+     *
+     * Shopify makes a new cart for every request that comes without a cart cookie. A shopper with no
+     * cart who added a product while the response tag was in flight got two, and could end up on the
+     * empty one.
+     *
+     * @param {function} request - Makes the request and returns a promise that is done once it is answered.
+     */
+    const queueCartRequest = (request) => {
+      // The queue goes on after a request that fails, or that a store script breaks.
+      window[CART_REQUESTS] = Promise.resolve(window[CART_REQUESTS]).then(request).catch(console_log);
+    };
+
+    /**
+     * Sends a POST request to Shopify's cart API, in the queue.
      * @param {string} url - The URL to send the request to.
      * @param {object} json - The JSON object to send in the request body.
      * @param {function} callback - The callback function to execute when the request is successful.
      */
     const httpPostAsync = (url, json, callback) => {
-      const xmlHttp = new XMLHttpRequest();
-      xmlHttp.onreadystatechange = () => { 
-        if (xmlHttp.readyState === 4 && xmlHttp.status === 200) {
-          callback(JSON.parse(xmlHttp.responseText));            
-        }
-      };
-      xmlHttp.open('POST', url, true);
-      xmlHttp.setRequestHeader('Content-Type', 'application/json;charset=UTF-8');
-      xmlHttp.send(JSON.stringify(json));
+      queueCartRequest(() => new Promise(answered => {
+        const xmlHttp = new XMLHttpRequest();
+        xmlHttp.onreadystatechange = () => {
+          if (xmlHttp.readyState !== 4) return;
+          answered(); // refused and failed requests too: they must not hold up the next one
+          if (xmlHttp.status === 200) {
+            callback(JSON.parse(xmlHttp.responseText));
+          }
+        };
+        xmlHttp.open('POST', url, true);
+        xmlHttp.setRequestHeader('Content-Type', 'application/json;charset=UTF-8');
+        xmlHttp.send(JSON.stringify(json));
+      }));
     };
 
-    /*
-    function iFrameEvent(d) {
-
-      console_log('embed.js - iFrameEvent - ' + d);
-      
-      var iFrame = document.querySelector('.rh-widget iframe');
-      var obj = JSON.stringify(d);
-
-      // https://stackoverflow.com/questions/61548354/how-to-postmessage-into-iframe
-      if (iFrame && iFrame.contentWindow && iFrame.contentWindow.postMessage) {
-        iFrame.contentWindow.postMessage(obj, '*');
-      }
-    }
-
-    window.iFrameEvent = iFrameEvent;
-    */
+    /**
+     * Adds a subscription product through ReCharge's widget, in the queue. The widget sends its own
+     * /cart/add.js, and its promise is done once that is answered.
+     * @param {string} variantId - The variant to add.
+     * @param {object} plan - The ReCharge plan the shopper chose.
+     */
+    const addRechargeProduct = (variantId, plan) => {
+      const payload = { id: variantId, sellingPlanId: plan.external_plan_id, sellingPlanGroupId: plan.external_plan_group_id, isSubscription: true };
+      console_log('ReCharge product');
+      console_log(payload);
+      queueCartRequest(() => window.ReChargeWidget.api.postToCart(payload));
+    };
 
     function updateInnerHTML(items) {
       if (items && items.length > 0) {
@@ -491,26 +509,32 @@ window.iFrameEvent = iFrameEvent;
         });
     }
 
-    // Cookie consent for the pixels we forward quiz events to: Google Analytics
-    // (gtagTrack), GA4 (prqGa4Track) and the Meta Pixel (fbPixel).
+    // Cookie consent, for two things:
+    // - marketingAllowed: the pixels we forward quiz events to: Google Analytics
+    //   (gtagTrack), GA4 (prqGa4Track) and the Meta Pixel (fbPixel);
+    // - analyticsAllowed: our own quiz analytics (Ahoy), which run inside the quiz iframe.
+    // The iframe asks with consent_request (app/javascript/prq/utils/store-consent.js), also for
+    // marketing before it loads the Google tag of a quiz saved with its own Google ID.
     //
-    // Why: these events used to be sent whatever the visitor chose in the store's
+    // Why: the pixel events used to be sent whatever the visitor chose in the store's
     // cookie banner (reported by a Shopify merchant, 2026-11-26). They are marketing
     // data, so they now wait for marketing consent, checked again on every event.
     // fbPixel also loads Meta's fbevents.js when the merchant's pixel is not on the
     // page, so without consent Meta's script and cookies are not loaded at all.
     //
     // Same rules as the V2/V3 storefront (frontend_v2 app/services/ahoyClient.client.tsx,
-    // marketingAllowed), except V3's standalone hook RevenueHuntStore.hasConsent, which
-    // V1 does not offer. Keep the two in step:
-    // - Shopify: the Customer Privacy API, which we load ourselves because Shopify only
-    //   puts it on the page when its banner needs it. Needs marketingAllowed and
-    //   saleOfDataAllowed (false after a data-sale opt-out). Where the region needs no
-    //   consent, Shopify answers true. If the API cannot be read, nothing is sent.
-    // - WordPress/WooCommerce: the WP Consent API's 'marketing' category, when the site has it.
+    // marketingAllowed and analyticsAllowed), except V3's standalone hook
+    // RevenueHuntStore.hasConsent, which V1 does not offer. Keep the two in step:
+    // - Shopify: the Customer Privacy API. Hydrogen already has it on the page; a theme only
+    //   when its banner needs it, so otherwise we load it ourselves.
+    //   Marketing needs marketingAllowed and saleOfDataAllowed (false after a data-sale
+    //   opt-out); analytics needs analyticsProcessingAllowed. Where the region needs no consent, Shopify answers true.
+    //   If the API cannot be read, nothing is sent.
+    // - WordPress/WooCommerce: the WP Consent API's 'marketing' or 'statistics' category, when
+    //   the site has it.
     // - Otherwise (no consent API we can read): allowed, as before. Other consent tools
     //   (e.g. OneTrust, Cookiebot) still control the pixels they load themselves.
-    // Global Privacy Control always blocks. Events before consent are dropped, not
+    // Global Privacy Control always blocks marketing. Events before consent are dropped, not
     // queued, so a visitor who accepts mid-quiz is tracked from the next event.
     var consentApiLoaded;
 
@@ -523,23 +547,39 @@ window.iFrameEvent = iFrameEvent;
       return consentApiLoaded;
     }
 
-    function marketingAllowed() {
-      if (window.navigator.globalPrivacyControl === true) return Promise.resolve(false);
-
-      var loadFeatures = window.Shopify && window.Shopify.loadFeatures;
-      if (loadFeatures) {
-        return loadConsentApi(loadFeatures).then(function () {
-          var privacy = window.Shopify.customerPrivacy;
-          return !!privacy && privacy.marketingAllowed() === true && privacy.saleOfDataAllowed() === true;
-        }).catch(function () { return false; });
-      }
+    function consentAllows(shopifyAllows, wpCategory) {
+      var readShopify = function () {
+        var privacy = window.Shopify.customerPrivacy;
+        return !!privacy && shopifyAllows(privacy);
+      };
 
       try {
-        if (window.wp_has_consent) return Promise.resolve(window.wp_has_consent('marketing') === true);
+        var shopify = window.Shopify || {};
+        // Other Shopify scripts can put a customerPrivacy without its methods on the page.
+        var ready = shopify.customerPrivacy && typeof shopify.customerPrivacy.marketingAllowed === 'function';
+        if (shopify.loadFeatures && !ready) {
+          return loadConsentApi(shopify.loadFeatures).then(readShopify).catch(function () { return false; });
+        }
+        if (shopify.customerPrivacy) return Promise.resolve(readShopify());
+        if (window.wp_has_consent) return Promise.resolve(window.wp_has_consent(wpCategory) === true);
       } catch (err) {
         return Promise.resolve(false);
       }
       return Promise.resolve(true);
+    }
+
+    function marketingAllowed() {
+      if (window.navigator.globalPrivacyControl === true) return Promise.resolve(false);
+
+      return consentAllows(function (privacy) {
+        return privacy.marketingAllowed() === true && privacy.saleOfDataAllowed() === true;
+      }, 'marketing');
+    }
+
+    function analyticsAllowed() {
+      return consentAllows(function (privacy) {
+        return privacy.analyticsProcessingAllowed() === true;
+      }, 'statistics');
     }
 
     function fbPixel(facebook_pixel, action, event, quizParams) {
@@ -696,16 +736,20 @@ window.iFrameEvent = iFrameEvent;
       }
     };
 
+    // The quiz frames on this page: the ones this script adds, and the one a merchant places by hand
+    // with the full-page code. Any other window can show a quiz page too, and must not act on the store.
+    const isQuizFrame = (source) => !!source &&
+      Array.from(document.querySelectorAll('.rh-widget iframe, iframe[src*="/public/quiz/" i]'))
+        .some(frame => frame.contentWindow === source);
+
     const addWindowEventListenerMessage = () => {
 
       console_log('embed.js - addWindowEventListenerMessage');
 
       window.addEventListener('message', function (event) {
-        // Trust the quiz origin and cached admin pages during rollout. Local/dev
-        // remain explicit exceptions for testing embed-development.js.
-        if (event.origin !== RH_QUIZ_ORIGIN && event.origin !== RH_ADMIN_ORIGIN && event.origin !== 'http://localhost:9528' && event.origin !== 'https://admin-dev.revenuehunt.com' ) {
-          return;
-        }
+        // Trust the quiz host and cached admin pages during rollout, and only our own frames.
+        if (event.origin !== getDomain() && event.origin !== RH_ADMIN_ORIGIN) return;
+        if (!isQuizFrame(event.source)) return;
 
         if (event.data && event.data.type === 'rh-v1-paused') {
           standDownV1Storefront(event.source);
@@ -717,6 +761,18 @@ window.iFrameEvent = iFrameEvent;
           e = event.data;
         } else {
           e = JSON.parse(event.data);
+        }
+
+        // The quiz asks for the visitor's choice. The first answer only says we got the question:
+        // reading the choice can take a moment.
+        if (e.action === 'consent_request' && event.source) {
+          var answerQuiz = function (allowed) {
+            event.source.postMessage({ action: 'consent', id: e.id, allowed: allowed }, event.origin);
+          };
+          answerQuiz();
+          if (e.purpose === 'analytics') analyticsAllowed().then(answerQuiz);
+          else if (e.purpose === 'marketing') marketingAllowed().then(answerQuiz);
+          else answerQuiz(false);
         }
 
         // Pixel events wait for the visitor's marketing consent (see marketingAllowed).
@@ -761,7 +817,7 @@ window.iFrameEvent = iFrameEvent;
 
         if (e.action === 'iframe_height') {
 
-          var inlineQuizzes = document.querySelectorAll('.rh-inline');
+          var inlineQuizzes = document.querySelectorAll('.rh-inline[data-url]');
 
           if ( inlineQuizzes.length === 0 ) {
             return;
@@ -798,7 +854,6 @@ window.iFrameEvent = iFrameEvent;
           console_log('embed.js - quiz_callback');
           prqSetCookie('prq-responseId-' + e.quiz.id, e.response.id, 7);
           tagCart(e);
-          // checkResponseAndCart();
 
           // trigger callback function in store
           if (typeof prqQuizCallback === 'function') {
@@ -807,13 +862,16 @@ window.iFrameEvent = iFrameEvent;
 
           console_log('set klaviyo identify');
           console_log(e.klaviyoIdentify);
-          if ( e.klaviyoIdentify && typeof klaviyo === 'object' ) {
-            klaviyo.push(['identify', e.klaviyoIdentify]);
-          } else if ( e.klaviyoIdentify && typeof _learnq === 'object') {
-            _learnq.push(['identify', e.klaviyoIdentify]);
-          } else {
-            // do nothing
-          }
+          // Like the pixels, it waits for the visitor's marketing consent.
+          marketingAllowed().then(function (allowed) {
+            if (!allowed) return;
+
+            if ( e.klaviyoIdentify && typeof klaviyo === 'object' ) {
+              klaviyo.push(['identify', e.klaviyoIdentify]);
+            } else if ( e.klaviyoIdentify && typeof _learnq === 'object') {
+              _learnq.push(['identify', e.klaviyoIdentify]);
+            }
+          }).catch(console_log);
         }
 
         if (e.action === 'slide_callback' && typeof prqSlideCallback === 'function') {
@@ -866,11 +924,14 @@ window.iFrameEvent = iFrameEvent;
             url = '/checkout/cart/';
           }
 
-          // custom cart url
+          // custom cart url, only on this store
           if(e.carturl && e.platform !== 'ShopifyShop'){
-            var url = e.carturl;
-            url = '/' + url;
-            url = url.replace('//', '/');
+            try {
+              var cartUrl = new URL(e.carturl, window.location.origin);
+              if (cartUrl.origin === window.location.origin) url = cartUrl.href;
+            } catch (_) {
+              // Not an address: the default cart.
+            }
           }
 
           // add UTM source/medium/campaign if passed
@@ -890,16 +951,20 @@ window.iFrameEvent = iFrameEvent;
               console_log(url);
 
               waitForPopulatedCart(url);
-            } else if ( rebuySmartCartEnabled() ) {
-              console_log('embed.js - Rebuy Cart');
-              Rebuy.SmartCart.show();
-              document.querySelector('rebuy-cart__flyout').style.zIndex = 9999999999;
-              iFrameEvent({ action: 'checking_out_false' });
             } else {
-              console_log('embed.js - Cart Redirect:');
-              console_log(url);
-
-              window.location.href = url;
+              // Leaving the page or opening the cart would drop a product still waiting to be added.
+              Promise.resolve(window[CART_REQUESTS]).then(() => {
+                if ( rebuySmartCartEnabled() ) {
+                  console_log('embed.js - Rebuy Cart');
+                  Rebuy.SmartCart.show();
+                  document.querySelector('rebuy-cart__flyout').style.zIndex = 9999999999;
+                  iFrameEvent({ action: 'checking_out_false' });
+                } else {
+                  console_log('embed.js - Cart Redirect:');
+                  console_log(url);
+                  window.location.href = url;
+                }
+              }).catch(console_log);
             }
           } catch(e) {
             console_log(e);
@@ -911,7 +976,7 @@ window.iFrameEvent = iFrameEvent;
           console_log('retake_quiz or view_question or quiz_callback');
           console_log(e);
 
-          var inlineQuizzes = document.querySelectorAll('.rh-inline');
+          var inlineQuizzes = document.querySelectorAll('.rh-inline[data-url]');
 
           if ( inlineQuizzes.length === 0 ) {
             return;
@@ -955,10 +1020,7 @@ window.iFrameEvent = iFrameEvent;
           console_log(e);
 
           if ( e.recharge ) {
-            console_log('ReCharge product')
-            const rechargePayload = { id: e.variantId, sellingPlanId: e.recharge.external_plan_id, sellingPlanGroupId: e.recharge.external_plan_group_id, isSubscription: true }
-            console_log(rechargePayload);
-            window.ReChargeWidget.api.postToCart(rechargePayload);
+            addRechargeProduct(e.variantId, e.recharge);
             return;
           }
 
@@ -1108,10 +1170,7 @@ window.iFrameEvent = iFrameEvent;
             oldId = JSON.parse(oldId);
 
             if ( newId.recharge ) {
-              console_log('ReCharge product');
-              const rechargePayload = { id: newId.variant_id, sellingPlanId: newId.recharge.external_plan_id, sellingPlanGroupId: newId.recharge.external_plan_group_id, isSubscription: true };
-              console_log(rechargePayload);
-              window.ReChargeWidget.api.postToCart(rechargePayload);
+              addRechargeProduct(newId.variant_id, newId.recharge);
               return;
             }
 
@@ -1264,7 +1323,7 @@ window.iFrameEvent = iFrameEvent;
       // Convert the parameters to a URL-encoded string
       var params_string = new URLSearchParams(quizParams).toString();
       // Add the parameters to the URL
-      var params_url = params_string === '' ? '' : '?' + params_string;
+      var params_url = params_string === '' ? '' : (url.includes('?') ? '&' : '?') + params_string;
       // Combine the base URL and parameters to create the full URL
       return url + params_url
     };
@@ -1279,6 +1338,10 @@ window.iFrameEvent = iFrameEvent;
       }
       return url;
     };
+
+    // A quiz or results code is letters and digits. It often comes from the page's address, so what
+    // follows it is never part of the path, where it could lead to another page.
+    const codeFrom = (value) => (/^[A-Za-z0-9]+/.exec(value) || [])[0];
 
     const shopifyCurrency = (url) => {
       console_log('shopifyCurrency');
@@ -1437,17 +1500,20 @@ window.iFrameEvent = iFrameEvent;
       inlines.forEach(function(element) {
         var quizId = makeid();
         var url = element.dataset.url;
+        if (!url) return;
         // showQuiz already built the popup's URL, including its prefill and popup parameters.
-        if (element.parentElement?.className !== 'rh-modal') {
-          url = foolProofUrl(url);
-          try {
-            var parsedUrl = new URL(url);
-            url = getDomain() + parsedUrl.pathname + parsedUrl.search + parsedUrl.hash;
-          } catch (e) {
-            // Hand-written data-url without a scheme: keep it as before.
-          }
-          url = generateIframeUrl(url, false, isAutoScroll(element.dataset.autoscroll));
+        const isPopup = element.parentElement?.className === 'rh-modal';
+        if (!isPopup) url = foolProofUrl(url);
+        // Page content can hold either kind, so only the path is taken from it: a quiz always loads
+        // from the quiz host. A hand-written data-url may have no scheme.
+        try {
+          var parsedUrl = new URL(url, document.baseURI);
+          if (!['http:', 'https:'].includes(parsedUrl.protocol)) return;
+          url = getDomain() + parsedUrl.pathname + parsedUrl.search + parsedUrl.hash;
+        } catch (e) {
+          return;
         }
+        if (!isPopup) url = generateIframeUrl(url, false, isAutoScroll(element.dataset.autoscroll));
         var iframeUrl = storefrontIframeUrl(url);
         console_log('RenderInlineEmbed - shopifyCurrency');
         console_log(iframeUrl);
@@ -1475,11 +1541,12 @@ window.iFrameEvent = iFrameEvent;
           // CLICK EVENT LISTENER
           element.addEventListener('click', function (event) {
             if (v1StorefrontPaused) return;
+            // A paired Link Popup resolves both generations. Let the browser navigate as usual.
+            if (window.revenueHuntQuizUrl?.resolvesQuizLinks && /^[A-Za-z0-9]+$/.test(quizId)) return;
             event.preventDefault();
             // REMOVE ALL IDs FIRST
-            if(document.getElementById(quizId)){
-              document.getElementById(quizId).remove();    
-            }
+            const widget = document.getElementById(codeFrom(quizId));
+            if (widget) widget.remove();
             // THEN RENDER IFRAME
             showQuiz(quizId, false, 'true', false, false, element.href);
           });
@@ -1493,19 +1560,6 @@ window.iFrameEvent = iFrameEvent;
      * @returns  {string}         // The correct domain.
      */
     const getDomain = () => {
-      const { rhCurrentScript } = window;
-      const { URL } = document;
-
-      const domainMap = [
-        { regex: /admin\-dev\.revenuehunt\.com/, domain: 'https://admin-dev.revenuehunt.com' },
-        { regex: /localhost|productrecommendationquizforwoocommerce|productrecommendationquiz.local/, domain: 'http://localhost:9528' }
-      ];
-
-      for (let { regex, domain } of domainMap) {
-        if (regex.test(rhCurrentScript) || regex.test(URL)) {
-          return domain;
-        }
-      }
 
       return RH_QUIZ_ORIGIN;
     };
@@ -1672,7 +1726,7 @@ window.iFrameEvent = iFrameEvent;
       }
 
       // check if the quiz has already been completed
-      const c = prqGetCookie('prq-responseId-' + quizId);
+      const c = prqGetCookie('prq-responseId-' + codeFrom(quizId));
       console_log(c);
 
       // inject HTML and CSS
@@ -1709,11 +1763,11 @@ window.iFrameEvent = iFrameEvent;
       quizId = foolProofUrl(quizId);
 
       // check if the quiz has already been displayed
-      var c = prqGetCookie('auto-popup-' + quizId);
+      var c = prqGetCookie('auto-popup-' + codeFrom(quizId));
 
       // if it's aggressive, display the quiz unless the customer has already completed it
       if ( aggressive ) {
-        c = prqGetCookie('prq-responseId-' + quizId);
+        c = prqGetCookie('prq-responseId-' + codeFrom(quizId));
       }
 
       if (timeout && timeout <= 0) {
@@ -1728,12 +1782,18 @@ window.iFrameEvent = iFrameEvent;
       prqSetCookie('data-timeout', quizId + '||' +  timeTimeout, 7);
     }    
 
+    const openAutomaticQuiz = () => {
+      window.popupAlreadyShown = quizId;
+      // Link Popup may still be resolving this hash, or have opened it in the new runtime.
+      if (window.revenueHuntQuizUrl?.resolvesQuizLinks && /^#quiz-[A-Za-z0-9]+$/.test(window.location.hash)) return;
+      showQuiz(quizId, false, 'true', window.popupWidth, window.popupHeight);
+    };
+
     // exit intent popup
     if (quizId && exitIntent && !c) {
       document.addEventListener('mouseout', e => {
         if (!e.toElement && !e.relatedTarget && !c && !window.popupAlreadyShown) {
-          window.popupAlreadyShown = quizId;
-          showQuiz(quizId, false, 'true', window.popupWidth, window.popupHeight);
+          openAutomaticQuiz();
         }
       });
     }
@@ -1749,8 +1809,7 @@ window.iFrameEvent = iFrameEvent;
         n = Date.now();
         if((timeTimeout - n) < 0 && !window.popupAlreadyShown){
           console_log('Show Quiz after timeout: ' + quizId);
-          window.popupAlreadyShown = quizId;
-          showQuiz(quizId, false, 'true', window.popupWidth, window.popupHeight);
+          openAutomaticQuiz();
           clearInterval(timeoutInterval);
         }
       }, 1000);
@@ -1759,6 +1818,11 @@ window.iFrameEvent = iFrameEvent;
 
   const showQuiz = function showQuiz(quizId, resultsId, isPopup, popupWidth, popupHeight, quizLink) {
     if (v1StorefrontPaused) return;
+    if (!codeFrom(quizId) || (resultsId && !codeFrom(resultsId))) return;
+    // #quiz-CODE?email=... : the quiz gets the parameters of its link.
+    const linkParams = new URLSearchParams(quizId.split('?')[1]).toString();
+    quizId = codeFrom(quizId);
+    if (resultsId) resultsId = codeFrom(resultsId);
     if (isPopup && window.prqPopup) {
       console_log('window.isPopup: ' + isPopup);
       return;
@@ -1797,12 +1861,13 @@ window.iFrameEvent = iFrameEvent;
       document.querySelector('body').style.overflow = null;
       window.prqPopup = false;
       modal.style.display = 'none';
-      if (window.location.hash.indexOf('#quiz-') !== -1) {
+      const forwarded = window.revenueHuntQuizUrl?.resolvesQuizLinks && codeFrom(window.location.hash.split('#quiz-')[1]) !== quizId;
+      if (!forwarded && window.location.hash.indexOf('#quiz-') !== -1) {
         history.pushState('', document.title, window.location.pathname + window.location.search);
       }
     };
 
-    var url = quizUrl + '/public/quiz/' + quizId
+    var url = quizUrl + '/public/quiz/' + quizId + (linkParams && '?' + linkParams);
     var iframeUrl = generateIframeUrl(url, isPopup, false, popupWidth, popupHeight);
 
     if (resultsId !== undefined && resultsId !== false) {
@@ -1810,7 +1875,7 @@ window.iFrameEvent = iFrameEvent;
       iframeUrl = quizUrl + '/public/quiz/' + quizId + '/results/' + resultsId;
     }
 
-    var inlines = document.querySelectorAll('.rh-inline');
+    var inlines = document.querySelectorAll('.rh-inline[data-url]');
     var inlineExists = false;
     if (checkInline && inlines.length > 0) {
 
@@ -1901,6 +1966,7 @@ window.iFrameEvent = iFrameEvent;
 
     // render quiz
     if (hash.match(/\#quiz\-/)) {
+      if (window.revenueHuntQuizUrl?.resolvesQuizLinks && /^#quiz-[A-Za-z0-9]+$/.test(hash)) return;
       const quizId = hash.split('#quiz-')[1];
       const quizSpan = document.querySelector('.rh-widget span');
 
@@ -1923,7 +1989,7 @@ window.iFrameEvent = iFrameEvent;
       showQuiz(quizIdResult[0], quizIdResult[1], false);
 
       // scroll to top of rendered results page in the inline iFrame
-      const inlineQuizzes = document.querySelectorAll('.rh-inline');
+      const inlineQuizzes = document.querySelectorAll('.rh-inline[data-url]');
       inlineQuizzes.forEach(inlineQuiz => {
         const qid = inlineQuiz.dataset.url.split('/').pop();
         if (quizIdResult[0] === qid) {
@@ -2032,6 +2098,11 @@ window.iFrameEvent = iFrameEvent;
    * @return   {false}          // Does not return anything
    */
   window.openQuizPopup = function(quizId,popupWidth,popupHeight) {
+    // A campaign can be reopened after close. Do not reload a second, hidden copy of its iframe.
+    if (window.revenueHuntQuizUrl?.resolvesQuizLinks) {
+      const previous = document.getElementById(quizId)?.closest('.rh-modal');
+      if (previous?.style.display === 'none') previous.remove();
+    }
     showQuiz(quizId, false, 'true', popupWidth, popupHeight);
   };
 
@@ -2062,6 +2133,8 @@ function commonSetup() {
 }
 
 function prqApp() {
+  // A full-page quiz can ask for consent before the widgets are set up.
+  addWindowEventListenerMessage();
   setTimeout(function() {
     commonSetup();
     GetAutomaticPopupData();
@@ -2069,10 +2142,14 @@ function prqApp() {
     RenderPopupEmbed();
     RenderChatEmbed();
     fixSafari();
-    checkHash();
+    // A hosted ScriptTag can run before Shopify has parsed the Link Popup embed.
+    if (document.readyState === 'loading' && /^#quiz-[A-Za-z0-9]+$/.test(window.location.hash)) {
+      document.addEventListener('DOMContentLoaded', checkHash, { once: true });
+    } else {
+      checkHash();
+    }
     detectHashChange(); 
     showQuizListShopifyEditor();
-    addWindowEventListenerMessage();
   }, 50);
 }
 

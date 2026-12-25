@@ -50,6 +50,9 @@ if (!class_exists('WP_REST_Response')) {
         public function get_status() { return $this->status; }
     }
 }
+if (!class_exists('WP_Http')) {
+    class WP_Http { public static function make_absolute_url($location, $url) { return $location; } }
+}
 if (!class_exists('WP_Error')) {
     class WP_Error {
         public $code;

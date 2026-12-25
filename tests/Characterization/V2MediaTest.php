@@ -85,6 +85,31 @@ final class V2MediaTest extends TestCase
         $this->assertSame('prq_media_invalid', $result->get_data()['code']);
     }
 
+    /** WordPress refuses private addresses itself, but not these two ranges. */
+    #[\PHPUnit\Framework\Attributes\TestWith(['https://internal.example/a.jpg', 0])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['https://cdn.example/to-internal.jpg', 1])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['https://cdn.example/loop.jpg', 4])]
+    public function test_post_never_downloads_from_the_hosts_own_network(string $url, int $downloads): void
+    {
+        Functions\when('wp_parse_url')->alias('parse_url');
+        Functions\when('wp_basename')->alias('basename');
+        Functions\when('sanitize_file_name')->returnArg();
+        Functions\when('wp_generate_attachment_metadata')->justReturn([]);
+        Functions\when('media_handle_sideload')->justReturn(1);
+        Functions\when('wp_tempnam')->justReturn('/tmp/prq-media-test');
+        Functions\when('wp_delete_file')->justReturn(true);
+        Functions\when('gethostbyname')->alias(fn($host) => ['internal.example' => '169.254.169.254', 'shared.example' => '100.100.0.1'][$host] ?? '203.0.113.7');
+        $requested = [];
+        Functions\when('wp_safe_remote_get')->alias(function ($url) use (&$requested) { $requested[] = $url; return ['url' => $url]; });
+        Functions\when('wp_remote_retrieve_response_code')->justReturn(302);
+        Functions\when('wp_remote_retrieve_header')->alias(fn($response) => strpos($response['url'], 'loop') ? $response['url'] : 'http://shared.example/latest');
+
+        $result = (new Media())->add_media($this->uploadRequest(['url' => $url]));
+
+        $this->assertSame([400, 'prq_media_invalid'], [$result->get_status(), $result->get_data()['code']]);
+        $this->assertCount($downloads, $requested);
+    }
+
     private function mockDownload(string $url, callable $check, ?int $responseCode = 200): void
     {
         $temp = tempnam(sys_get_temp_dir(), 'prq-media-');
@@ -94,9 +119,11 @@ final class V2MediaTest extends TestCase
             Functions\when('sanitize_file_name')->alias(fn($name) => str_replace(' ', '-', $name));
             Functions\when('wp_generate_attachment_metadata')->justReturn([]);
             Functions\expect('wp_tempnam')->once()->withNoArgs()->andReturn($temp);
+            Functions\when('gethostbyname')->justReturn('203.0.113.7');
+            Functions\when('wp_remote_retrieve_header')->justReturn('');
             Functions\expect('wp_safe_remote_get')->once()->with($url, [
                 'stream' => true, 'filename' => $temp, 'limit_response_size' => 100 * MB_IN_BYTES + 1,
-                'timeout' => 60, 'redirection' => 3,
+                'timeout' => 60, 'redirection' => 0,
             ])->andReturn($responseCode === null ? new \WP_Error('http_request_failed') : ['response' => ['code' => $responseCode]]);
             Functions\when('wp_remote_retrieve_response_code')->alias(fn($response) => $response['response']['code']);
             Functions\expect('wp_delete_file')->once()->with($temp)->andReturnUsing('unlink');

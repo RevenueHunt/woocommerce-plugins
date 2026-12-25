@@ -5,7 +5,7 @@ Tags: quiz, product recommendation, woocommerce, ecommerce, personalization
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 3.0.3
+Stable tag: 3.0.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -127,6 +127,15 @@ Stores connected to the new RevenueHunt app use these services instead of the qu
 Data is sent to RevenueHunt only as needed to provide the quiz. For details, see RevenueHunt's Privacy Policy (https://revenuehunt.com/privacy/), Terms of Service (https://revenuehunt.com/tos/), and Security overview (https://revenuehunt.com/security/).
 
 == Changelog ==
+
+= 3.0.4 =
+* Security - Post content can no longer use the quiz scripts to run its own code on your store.
+* Security - A quiz with custom code turned off no longer runs any script, and quiz links open only safe addresses.
+* Security - Adding media from a web address refuses more addresses inside your host's own network.
+* Fix - With a cookie banner that uses the WP Consent API, the quiz passes a shopper's email to the Klaviyo script on your page only after marketing consent, and counts quiz visits only after statistics consent. Klaviyo set up inside your quiz works as before.
+* Fix - An unreadable link or an empty quiz widget on a page no longer stops the popups and other quizzes there.
+* Fix - Extra parameters after the code of a quiz link reach the quiz, and a custom cart page can be a full address on your store.
+* Improvement - In quizzes made with the new RevenueHunt app, the progress bar starts at 0%, and a retake starts empty when "Pre-fill answers on retake" is off. Prices whose WooCommerce format the quiz can't copy now follow your site's language.
 
 = 3.0.3 =
 * Improvement - Order webhooks now send RevenueHunt only what is needed to credit a sale: the order ID, its total and the quiz or assistant that led to it.
@@ -253,6 +262,9 @@ Data is sent to RevenueHunt only as needed to provide the quiz. For details, see
 * Fix - vulnerability issue
 
 == Upgrade Notice ==
+
+= 3.0.4 =
+Recommended for all stores. Closes ways for users who can write posts to run code through the quiz scripts.
 
 = 3.0.3 =
 Recommended for stores on the new RevenueHunt app. Order tracking now recovers by itself after an interruption.

@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-25T21:23:42+00:00\n"
-"Project-Id-Version: Product Recommendation Quiz for eCommerce 3.0.3\n"
+"POT-Creation-Date: 2026-12-25T22:28:02+00:00\n"
+"Project-Id-Version: Product Recommendation Quiz for eCommerce 3.0.4\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/product-recommendation-quiz-for-ecommerce\n"
 "X-Domain: product-recommendation-quiz-for-ecommerce\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -468,23 +468,23 @@ msgid "Use a valid HTTPS media URL."
 msgstr ""
 
 #: includes/class-product-recommendation-quiz-for-ecommerce-v2-media.php:89
-#: includes/class-product-recommendation-quiz-for-ecommerce-v2-media.php:106
+#: includes/class-product-recommendation-quiz-for-ecommerce-v2-media.php:118
 msgid "Could not download the media file."
 msgstr ""
 
-#: includes/class-product-recommendation-quiz-for-ecommerce-v2-media.php:111
+#: includes/class-product-recommendation-quiz-for-ecommerce-v2-media.php:123
 msgid "Media files cannot exceed 100 MB."
 msgstr ""
 
-#: includes/class-product-recommendation-quiz-for-ecommerce-v2-media.php:119
+#: includes/class-product-recommendation-quiz-for-ecommerce-v2-media.php:131
 msgid "Use a file type that WordPress allows for images or videos."
 msgstr ""
 
-#: includes/class-product-recommendation-quiz-for-ecommerce-v2-media.php:122
+#: includes/class-product-recommendation-quiz-for-ecommerce-v2-media.php:134
 msgid "Images cannot exceed 20 MB."
 msgstr ""
 
-#: includes/class-product-recommendation-quiz-for-ecommerce-v2-media.php:133
+#: includes/class-product-recommendation-quiz-for-ecommerce-v2-media.php:145
 msgid "Could not save the file to the Media Library."
 msgstr ""
 

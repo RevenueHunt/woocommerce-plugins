@@ -91,17 +91,29 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Media {
 
 		$max_video = 100 * MB_IN_BYTES;
 		try {
-			$response = wp_safe_remote_get(
-				$url,
-				array(
-					'stream'              => true,
-					'filename'            => $temp,
-					'limit_response_size' => $max_video + 1, // The extra byte detects truncation.
-					'timeout'             => 60, // Shorter than the backend's 75-second timeout.
-					'redirection'         => 3,
-				)
-			);
-			$status   = is_wp_error( $response ) ? 0 : (int) wp_remote_retrieve_response_code( $response );
+			$status = 0;
+			// Follow up to three redirects here, so that every address is checked first.
+			for ( $requests = 0; $requests < 4; $requests++ ) {
+				if ( ! $this->is_public( $url ) ) {
+					break;
+				}
+				$response = wp_safe_remote_get(
+					$url,
+					array(
+						'stream'              => true,
+						'filename'            => $temp,
+						'limit_response_size' => $max_video + 1, // The extra byte detects truncation.
+						'timeout'             => 60, // Shorter than the backend's 75-second timeout.
+						'redirection'         => 0,
+					)
+				);
+				$status   = is_wp_error( $response ) ? 0 : (int) wp_remote_retrieve_response_code( $response );
+				$location = $status >= 300 && $status < 400 ? wp_remote_retrieve_header( $response, 'location' ) : '';
+				if ( ! is_string( $location ) || '' === $location ) {
+					break;
+				}
+				$url = WP_Http::make_absolute_url( $location, $url );
+			}
 			if ( $status < 200 || $status >= 300 ) {
 				return $this->invalid( __( 'Could not download the media file.', 'product-recommendation-quiz-for-ecommerce' ) );
 			}
@@ -139,6 +151,18 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2_Media {
 		} finally {
 			wp_delete_file( $temp );
 		}
+	}
+
+	/**
+	 * Refuse the two internal ranges wp_safe_remote_get() lets through: link-local (a cloud server's own
+	 * credentials) and shared address space.
+	 *
+	 * @param string $url Media or redirect address.
+	 * @return bool Whether it may be downloaded.
+	 */
+	private function is_public( $url ) {
+		$ip = gethostbyname( (string) wp_parse_url( $url, PHP_URL_HOST ) );
+		return ! preg_match( '/^(169\.254|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\./', $ip );
 	}
 
 	/**
