@@ -8,7 +8,7 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-25T22:28:02+00:00\n"
+"POT-Creation-Date: 2026-12-26T07:53:13+00:00\n"
 "Project-Id-Version: Product Recommendation Quiz for eCommerce 3.0.4\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/product-recommendation-quiz-for-ecommerce\n"
 "X-Domain: product-recommendation-quiz-for-ecommerce\n"
@@ -488,8 +488,8 @@ msgstr ""
 msgid "Could not save the file to the Media Library."
 msgstr ""
 
-#: includes/class-product-recommendation-quiz-for-ecommerce-v2.php:131
-#: includes/class-product-recommendation-quiz-for-ecommerce-v2.php:211
+#: includes/class-product-recommendation-quiz-for-ecommerce-v2.php:118
+#: includes/class-product-recommendation-quiz-for-ecommerce-v2.php:198
 #: rest/class-product-recommendation-quiz-for-ecommerce-rest-set-token-controller.php:67
 msgid "Please connect from WooCommerce's authorize screen."
 msgstr ""

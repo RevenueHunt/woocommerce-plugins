@@ -203,17 +203,15 @@ class Product_Recommendation_Quiz_For_Ecommerce_Rest_Set_Token_Controller {
 			);
 		}
 
-		// V2 is selected by the monolith; legacy writes below stay unchanged.
-		if ( 'v2' === $mode ) {
-			$connected = Product_Recommendation_Quiz_For_Ecommerce_V2::connect( $request );
-			if ( is_wp_error( $connected ) ) {
-				return $connected;
-			}
-		}
+		// One lock for the whole connect: two at once must not mix two shops' credentials or leave webhooks unrecorded.
+		$connected = Product_Recommendation_Quiz_For_Ecommerce_V2::one_at_a_time(
+			function () use ( $request, $new_shop_hashid, $new_api_key ) {
+				// V2 is selected by the monolith; legacy writes below stay unchanged.
+				$connected = Product_Recommendation_Quiz_For_Ecommerce_V2::connect( $request );
+				if ( is_wp_error( $connected ) ) {
+					return $connected;
+				}
 
-		// Both together: two connects at once must not store one shop's ID with the other's key.
-		$stored = Product_Recommendation_Quiz_For_Ecommerce_V2::one_at_a_time(
-			function () use ( $new_shop_hashid, $new_api_key ) {
 				// Get existing values.
 				$shop_hashid = get_option( PRQ_OPTION_SHOP_HASHID );
 				$api_key     = get_option( PRQ_OPTION_API_KEY );
@@ -227,11 +225,10 @@ class Product_Recommendation_Quiz_For_Ecommerce_Rest_Set_Token_Controller {
 					update_option( PRQ_OPTION_API_KEY, $new_api_key, false );
 				}
 				return true;
-			},
-			2 // A V2 connect may already have waited five of the monolith's ten seconds.
+			}
 		);
-		if ( is_wp_error( $stored ) ) {
-			return $stored;
+		if ( is_wp_error( $connected ) ) {
+			return $connected;
 		}
 
 		return rest_ensure_response( get_option( PRQ_OPTION_SHOP_HASHID ) );

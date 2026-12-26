@@ -149,7 +149,7 @@ final class V2ModeTest extends TestCase
         Functions\expect('update_option')->never();
         $request = new \WP_REST_Request($connection);
         $request->set_route('/wc/v3/prq_set_token');
-        $result = V2::connect($request);
+        $result = V2::one_at_a_time(fn() => V2::connect($request));
         if ($connected) {
             $this->assertTrue($result);
             $this->assertSame(3, $reads);

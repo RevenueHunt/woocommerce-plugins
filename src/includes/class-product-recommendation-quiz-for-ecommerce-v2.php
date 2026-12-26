@@ -51,23 +51,6 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2 {
 	}
 
 	/**
-	 * Accept V2 credentials on first connect, when the matching V1 shop switches, or when the same shop reconnects.
-	 *
-	 * @param WP_REST_Request $request Token intake request (already authenticated).
-	 * @return true|WP_Error Validation result.
-	 */
-	public static function connect( $request ) {
-		if ( 'v2' !== $request->get_param( 'mode' ) ) {
-			return true;
-		}
-		return self::one_at_a_time(
-			function () use ( $request ) {
-				return self::save_connection( $request );
-			}
-		);
-	}
-
-	/**
 	 * Run one connect or switch back at a time: two at once would both create order webhooks, and only the last
 	 * two IDs would be stored, so nothing could remove the others.
 	 *
@@ -121,12 +104,16 @@ class Product_Recommendation_Quiz_For_Ecommerce_V2 {
 	}
 
 	/**
-	 * Validate and store the V2 credentials, then replace the order webhooks.
+	 * Accept V2 credentials on first connect, when the matching V1 shop switches, or when the same shop reconnects,
+	 * then replace the order webhooks. Call it inside one_at_a_time().
 	 *
-	 * @param WP_REST_Request $request Token intake request.
+	 * @param WP_REST_Request $request Token intake request (already authenticated).
 	 * @return true|WP_Error Validation result.
 	 */
-	private static function save_connection( $request ) {
+	public static function connect( $request ) {
+		if ( 'v2' !== $request->get_param( 'mode' ) ) {
+			return true;
+		}
 		if ( ! get_current_user_id() || '/wc/v3/prq_set_token' !== $request->get_route() ) {
 			return new WP_Error( 'prq_woocommerce_authorize_required', __( "Please connect from WooCommerce's authorize screen.", 'product-recommendation-quiz-for-ecommerce' ), array( 'status' => 403 ) );
 		}
